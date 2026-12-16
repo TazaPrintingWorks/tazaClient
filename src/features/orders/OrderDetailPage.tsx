@@ -1,0 +1,1058 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock3,
+  Download,
+  FileImage,
+  LockKeyhole,
+  Link2,
+  UserRound,
+  Workflow,
+} from "lucide-react";
+import { useSession } from "../../auth/SessionContext";
+import { ApiError, apiClient, type AssignableDesigner, type OrderWorkflowAction, type OrderWorkflowSnapshot } from "../../lib/api";
+import { translate, type Language, type TranslationKey } from "../../lib/translations";
+
+interface OrderLine {
+  id: string;
+  itemType: "PRINT" | "GARMENT" | string;
+  description: string;
+  quantity: string;
+  unit: string;
+  unitPrice?: string;
+  subtotalAmount?: string;
+  vatAmount?: string;
+  withholdingTaxAmount?: string;
+  specification?: PrintSpecification | GarmentSpecification | null;
+}
+
+type GarmentSize = "S" | "M" | "L" | "XL" | "2XL" | "3XL";
+
+interface PrintSpecification {
+  type: "PRINT";
+  width: string;
+  height: string;
+  dimensionUnit: "MM" | "CM" | "M";
+  substrate: string;
+}
+
+interface GarmentSpecification {
+  type: "GARMENT";
+  sizeQuantities: Record<GarmentSize, string>;
+}
+
+const garmentSizes: GarmentSize[] = ["S", "M", "L", "XL", "2XL", "3XL"];
+const garmentSizeLabels: Record<GarmentSize, TranslationKey> = {
+  S: "sizeS",
+  M: "sizeM",
+  L: "sizeL",
+  XL: "sizeXL",
+  "2XL": "size2XL",
+  "3XL": "size3XL",
+};
+
+function garmentSizesSummary(quantities: Record<GarmentSize, string>, text: (key: TranslationKey) => string) {
+  return garmentSizes
+    .filter((size) => Number(quantities[size]) > 0)
+    .map((size) => `${text(garmentSizeLabels[size])}: ${quantities[size]}`)
+    .join(" · ");
+}
+
+interface OrderDetail {
+  id: string;
+  orderNumber: string;
+  category: string;
+  status: string;
+  deliveryDeadline: string | null;
+  createdAt: string;
+  client: { id: string; name: string };
+  designer?: { id: string; fullName: string } | null;
+  linkedOrders: LinkedOrder[];
+  lines: OrderLine[];
+  designFiles?: OrderFileMetadata[];
+  approvals?: OrderApproval[];
+  designRevisions: number;
+  sampleRevisions: number;
+  totalAmount?: string;
+  paymentStatus?: string;
+  paymentTerms?: string;
+}
+
+type OrderDetailTab = "workflow" | "design" | "approvals" | "lines" | "linked";
+
+interface OrderFileMetadata {
+  id: string;
+  kind: "PROOF" | "SOURCE" | "APPROVAL_ATTACHMENT" | "SAMPLE_PHOTO";
+  version: number;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  lockedAt: string | null;
+  createdAt: string;
+  downloadUrl: string;
+  thumbnailUrl?: string;
+}
+
+interface OrderApproval {
+  id: string;
+  type: "DESIGN" | "SAMPLE";
+  channel: "TELEGRAM" | "WHATSAPP" | "FLASH_DRIVE" | "PHYSICAL_HANDOVER" | "EMAIL";
+  decision: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED" | null;
+  dispatchNotes: string | null;
+  decisionNotes: string | null;
+  revision: number;
+  dispatchedAt: string;
+  decidedAt: string | null;
+  isStalled: boolean;
+  loggedBy: string;
+  decidedBy: string | null;
+  proof: OrderFileMetadata | null;
+  attachments: OrderFileMetadata[];
+}
+
+interface LinkedOrder {
+  id: string;
+  orderNumber: string;
+  category: string;
+  status: string;
+}
+
+type LinkCandidate = LinkedOrder;
+
+interface OrderTimelineEntry {
+  id: string;
+  fromStatus: string | null;
+  toStatus: string;
+  action: string;
+  notes: string | null;
+  changedBy: string;
+  createdAt: string;
+}
+
+interface OrderDetailResponse {
+  data: OrderDetail;
+  workflow: OrderWorkflowSnapshot;
+  timeline: OrderTimelineEntry[];
+}
+
+interface WorkflowActionResponse {
+  data: {
+    id: string;
+    status: string;
+    assignedDesigner: AssignableDesigner | null;
+  };
+}
+
+interface OrderLinkResponse {
+  data: {
+    id: string;
+    linkedOrderId: string;
+    linkType: string;
+    createdAt: string;
+  };
+}
+
+// This is the documented business lifecycle; ON_HOLD and CANCELLED are exceptional states.
+const lifecycleStatuses = [
+  "PENDING_REVIEW",
+  "QUOTED",
+  "DEPOSIT_PENDING",
+  "DESIGN_QUEUED",
+  "DESIGN_IN_PROGRESS",
+  "AWAITING_DESIGN_APPROVAL",
+  "DESIGN_APPROVED",
+  "SAMPLE_PRODUCTION",
+  "AWAITING_SAMPLE_APPROVAL",
+  "SAMPLE_APPROVED",
+  "MASS_PRODUCTION",
+  "PRODUCTION_COMPLETED",
+  "READY_FOR_DELIVERY",
+  "DELIVERED_AND_CLOSED",
+] as const;
+
+// Map backend enums to bilingual UI labels without changing the persisted enum values.
+const statusTranslationKeys: Record<string, TranslationKey> = {
+  PENDING_REVIEW: "statusPendingReview",
+  QUOTED: "statusQuoted",
+  DEPOSIT_PENDING: "statusDepositPending",
+  DESIGN_QUEUED: "statusDesignQueued",
+  DESIGN_IN_PROGRESS: "statusDesignInProgress",
+  AWAITING_DESIGN_APPROVAL: "statusAwaitingDesignApproval",
+  DESIGN_APPROVED: "statusDesignApproved",
+  SAMPLE_PRODUCTION: "statusSampleProduction",
+  AWAITING_SAMPLE_APPROVAL: "statusAwaitingSampleApproval",
+  SAMPLE_APPROVED: "statusSampleApproved",
+  MASS_PRODUCTION: "statusMassProduction",
+  PRODUCTION_COMPLETED: "statusProductionCompleted",
+  READY_FOR_DELIVERY: "statusReadyForDelivery",
+  DELIVERED_AND_CLOSED: "statusDeliveredAndClosed",
+  ON_HOLD: "statusOnHold",
+  CANCELLED: "statusCancelled",
+};
+
+// Action names come from the backend allow-list, while copy remains localized in the client.
+const actionTranslationKeys: Record<OrderWorkflowAction, TranslationKey> = {
+  mark_quoted: "actionMarkQuoted",
+  request_deposit: "actionRequestDeposit",
+  queue_design: "actionQueueDesign",
+  assign_designer: "actionAssignDesigner",
+  start_design: "actionStartDesign",
+  request_design_approval: "actionRequestDesignApproval",
+  record_design_decision: "actionRecordDesignDecision",
+  start_sample_production: "actionStartSampleProduction",
+  request_sample_approval: "actionRequestSampleApproval",
+  record_sample_decision: "actionRecordSampleDecision",
+  prepare_mass_tickets: "actionPrepareMassTickets",
+  skip_sample: "actionSkipSample",
+  hold: "actionPlaceOnHold",
+  resume: "actionResumeOrder",
+  cancel: "actionCancelOrder",
+};
+
+const blockerTranslationKeys: Record<string, TranslationKey> = {
+  DEPOSIT_CLEARANCE_REQUIRED: "blockerDepositClearance",
+  PRODUCTION_DEPOSIT_CLEARANCE_REQUIRED: "blockerProductionDepositClearance",
+  DESIGNER_ASSIGNMENT_REQUIRED: "blockerDesignerAssignment",
+  ORDER_ASSIGNED_TO_ANOTHER_DESIGNER: "blockerAssignedToAnotherDesigner",
+  PROOF_UPLOAD_REQUIRED: "blockerProofUpload",
+  DESIGN_APPROVAL_ALREADY_PENDING: "blockerDesignApprovalPending",
+  DESIGN_APPROVAL_REQUIRED: "blockerDesignApproval",
+  SAMPLE_TICKET_REQUIRED: "blockerSampleTicket",
+  SAMPLE_PROOF_REQUIRED: "blockerSampleProof",
+  SAMPLE_APPROVAL_REQUIRED: "blockerSampleApproval",
+  MATERIAL_RESERVATION_REQUIRED: "blockerMaterialReservation",
+  PRODUCTION_OUTPUT_REQUIRED: "blockerProductionOutput",
+  BILLING_AND_DELIVERY_REQUIRED: "blockerBillingDelivery",
+  DELIVERY_RECORD_REQUIRED: "blockerDeliveryRecord",
+};
+
+const approvalChannelTranslationKeys: Record<OrderApproval["channel"], TranslationKey> = {
+  TELEGRAM: "channelTelegram",
+  WHATSAPP: "channelWhatsApp",
+  FLASH_DRIVE: "channelFlashDrive",
+  PHYSICAL_HANDOVER: "channelPhysicalHandover",
+  EMAIL: "channelEmail",
+};
+
+const approvalDecisionTranslationKeys: Record<NonNullable<OrderApproval["decision"]>, TranslationKey> = {
+  APPROVED: "approvalApproved",
+  CHANGES_REQUESTED: "approvalChangesRequested",
+  REJECTED: "approvalRejected",
+};
+
+function formatFileSize(sizeBytes: number) {
+  if (sizeBytes < 1024 * 1024) return `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
+  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function PrivateFileCard({
+  file,
+  language,
+}: {
+  file: OrderFileMetadata;
+  language: Language;
+}) {
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const text = (key: TranslationKey) => translate(language, key);
+  const previewQuery = useQuery({
+    queryKey: ["order-file-preview", file.id],
+    queryFn: () => apiClient.requestBlob(file.thumbnailUrl!),
+    enabled: Boolean(file.thumbnailUrl),
+  });
+  const downloadMutation = useMutation({
+    mutationFn: async () => {
+      const blob = await apiClient.requestBlob(file.downloadUrl);
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = file.originalName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    },
+  });
+
+  useEffect(() => {
+    if (!previewQuery.data) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(previewQuery.data);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [previewQuery.data]);
+
+  const downloadError = downloadMutation.error instanceof ApiError
+    ? downloadMutation.error.message
+    : downloadMutation.error instanceof Error
+      ? downloadMutation.error.message
+      : null;
+
+  return (
+    <article className="design-file-card">
+      {previewUrl ? (
+        <img className="design-file-preview" src={previewUrl} alt={file.originalName} />
+      ) : (
+        <div className="design-file-placeholder" aria-hidden="true"><FileImage size={24} /></div>
+      )}
+      <div className="design-file-copy">
+        <strong title={file.originalName}>{file.originalName}</strong>
+        <small>{file.kind.replace(/_/g, " ")} · {text("fileVersion")} {file.version} · {formatFileSize(file.sizeBytes)}</small>
+        {file.lockedAt && <small className="design-file-locked">{text("approvalApproved")}</small>}
+        {previewQuery.error && <small className="field-error">{text("loadFailed")}</small>}
+      </div>
+      <button
+        className="secondary-button design-file-download"
+        type="button"
+        onClick={() => downloadMutation.mutate()}
+        aria-label={text("downloadFile")}
+        title={text("downloadFile")}
+        disabled={downloadMutation.isPending}
+      >
+        <Download size={16} />
+      </button>
+      {downloadError && <p className="field-error design-file-error" role="alert">{downloadError}</p>}
+    </article>
+  );
+}
+
+export function OrderDetailPage({ language }: { language: Language }) {
+  const { id = "" } = useParams();
+  const { user } = useSession();
+  const queryClient = useQueryClient();
+  const [selectedAction, setSelectedAction] = useState<OrderWorkflowAction | null>(null);
+  const [actionNotes, setActionNotes] = useState("");
+  const [selectedDesignerId, setSelectedDesignerId] = useState("");
+  const [selectedLinkedOrderId, setSelectedLinkedOrderId] = useState("");
+  const [approvalChannel, setApprovalChannel] = useState("");
+  const [approvalDecision, setApprovalDecision] = useState("");
+  const [selectedAttachmentIds, setSelectedAttachmentIds] = useState<string[]>([]);
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [approvalEvidenceFile, setApprovalEvidenceFile] = useState<File | null>(null);
+  const [activeOrderTab, setActiveOrderTab] = useState<OrderDetailTab>("workflow");
+  const orderTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const text = (key: TranslationKey) => translate(language, key);
+
+  // Fetch the canonical order detail, timeline, and server-computed workflow permissions together.
+  const orderQuery = useQuery({
+    queryKey: ["order", id],
+    queryFn: () => apiClient.request<OrderDetailResponse>(`/orders/${encodeURIComponent(id)}`),
+    enabled: Boolean(id),
+  });
+
+  const order = orderQuery.data?.data;
+  const designFiles = order?.designFiles ?? [];
+  const approvals = order?.approvals ?? [];
+  const workflow = orderQuery.data?.workflow;
+  const needsDesignerList = workflow?.availableActions.some((item) => item.action === "assign_designer") ?? false;
+
+  // Only fetch staff records when the backend says this user can assign a designer.
+  const designersQuery = useQuery({
+    queryKey: ["order-designers", id],
+    queryFn: () => apiClient.request<{ data: AssignableDesigner[] }>("/orders/designers"),
+    enabled: needsDesignerList,
+  });
+
+  const canManageLinks = user?.permissions.includes("orders:workflow:manage") ?? false;
+  const canLinkDepartmentOrders = order?.category === "PRINTING" || order?.category === "GARMENT";
+  const linkCandidatesQuery = useQuery({
+    queryKey: ["order-link-candidates", id],
+    queryFn: () => apiClient.request<{ data: LinkCandidate[] }>(
+      `/orders/${encodeURIComponent(id)}/link-candidates`,
+    ),
+    enabled: Boolean(id) && canManageLinks && canLinkDepartmentOrders,
+  });
+
+  const linkOrderMutation = useMutation({
+    mutationFn: (linkedOrderId: string) => apiClient.request<OrderLinkResponse>(
+      `/orders/${encodeURIComponent(id)}/links`,
+      { method: "POST", body: JSON.stringify({ linkedOrderId }) },
+    ),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order", id] }),
+        queryClient.invalidateQueries({ queryKey: ["orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["order-link-candidates", id] }),
+      ]);
+      setSelectedLinkedOrderId("");
+    },
+  });
+
+  // The backend validates every action again; this mutation never sends an arbitrary target status.
+  const actionMutation = useMutation({
+    mutationFn: (action: OrderWorkflowAction) => {
+      const body = {
+        ...(actionNotes.trim() ? { notes: actionNotes.trim() } : {}),
+        ...(action === "assign_designer" && selectedDesignerId ? { designerId: selectedDesignerId } : {}),
+        ...(approvalChannel ? { channel: approvalChannel } : {}),
+        ...(approvalDecision ? { decision: approvalDecision } : {}),
+        ...(selectedAttachmentIds.length ? { attachmentIds: selectedAttachmentIds } : {}),
+      };
+      return apiClient.request<WorkflowActionResponse>(
+        `/orders/${encodeURIComponent(id)}/actions/${action}`,
+        { method: "POST", body: JSON.stringify(body) },
+      );
+    },
+    onSuccess: async () => {
+      // Refresh every view that derives counts or status from the changed order.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order", id] }),
+        queryClient.invalidateQueries({ queryKey: ["orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["design-queue"] }),
+        queryClient.invalidateQueries({ queryKey: ["production-tickets"] }),
+        queryClient.invalidateQueries({ queryKey: ["production-output-tickets"] }),
+      ]);
+      setSelectedAction(null);
+      setActionNotes("");
+      setSelectedDesignerId("");
+      setApprovalChannel("");
+      setApprovalDecision("");
+      setSelectedAttachmentIds([]);
+    },
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: async ({ kind, file }: { kind: "PROOF" | "SOURCE" | "APPROVAL_ATTACHMENT"; file: File }) => {
+      const mimeType = file.type || (
+        file.name.toLowerCase().endsWith(".pdf")
+          ? "application/pdf"
+          : /\.(jpe?g)$/i.test(file.name)
+            ? "image/jpeg"
+            : /\.png$/i.test(file.name)
+              ? "image/png"
+              : "application/octet-stream"
+      );
+      return apiClient.request<{ data: OrderFileMetadata }>(
+        `/design/orders/${encodeURIComponent(id)}/files/${kind}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": mimeType,
+            "X-File-Name": encodeURIComponent(file.name),
+          },
+          body: file,
+        },
+      );
+    },
+    onSuccess: async (_result, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order", id] }),
+        queryClient.invalidateQueries({ queryKey: ["design-queue"] }),
+      ]);
+      if (variables.kind === "PROOF") setProofFile(null);
+      if (variables.kind === "SOURCE") setSourceFile(null);
+      if (variables.kind === "APPROVAL_ATTACHMENT") setApprovalEvidenceFile(null);
+    },
+  });
+
+  // Resolve a paused order's last active status so the progress indicator remains meaningful.
+  const activeStepStatus = useMemo(() => {
+    if (order?.status !== "ON_HOLD") return order?.status ?? "PENDING_REVIEW";
+    const holdEvent = [...(orderQuery.data?.timeline ?? [])]
+      .reverse()
+      .find((entry) => entry.toStatus === "ON_HOLD" && entry.fromStatus);
+    return holdEvent?.fromStatus ?? "PENDING_REVIEW";
+  }, [order?.status, orderQuery.data?.timeline]);
+
+  const activeStepIndex = lifecycleStatuses.indexOf(activeStepStatus as (typeof lifecycleStatuses)[number]);
+  const canReadFinancial = order?.totalAmount !== undefined;
+  const errorMessage = orderQuery.error instanceof ApiError
+    ? orderQuery.error.message
+    : orderQuery.error
+      ? text("loadFailed")
+      : null;
+  const mutationError = actionMutation.error instanceof ApiError
+    ? actionMutation.error.message
+    : actionMutation.error instanceof Error
+      ? actionMutation.error.message
+      : null;
+  const linkError = linkOrderMutation.error instanceof ApiError
+    ? linkOrderMutation.error.message
+    : linkOrderMutation.error instanceof Error
+      ? linkOrderMutation.error.message
+      : null;
+
+  function submitAction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (selectedAction) actionMutation.mutate(selectedAction);
+  }
+
+  function openAction(action: OrderWorkflowAction) {
+    setSelectedAction(action);
+    setActionNotes("");
+    setSelectedDesignerId("");
+    setApprovalChannel("");
+    setApprovalDecision("");
+    setSelectedAttachmentIds([]);
+    actionMutation.reset();
+  }
+
+  function submitOrderLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (selectedLinkedOrderId) linkOrderMutation.mutate(selectedLinkedOrderId);
+  }
+
+  if (orderQuery.isPending) return <p className="state-message">{text("loading")}</p>;
+  if (errorMessage || !order || !workflow || !orderQuery.data) {
+    return (
+      <div className="state-message state-error" role="alert">
+        <p>{errorMessage ?? text("loadFailed")}</p>
+        <button className="secondary-button" type="button" onClick={() => void orderQuery.refetch()}>
+          {text("retry")}
+        </button>
+      </div>
+    );
+  }
+
+  const timeline = orderQuery.data.timeline;
+  const selectedActionOption = workflow.availableActions.find((item) => item.action === selectedAction);
+  const designerOptions = designersQuery.data?.data ?? [];
+  const isDesignerActionValid = selectedAction !== "assign_designer" || Boolean(selectedDesignerId);
+  const isChannelValid = !selectedActionOption?.requiresChannel || Boolean(approvalChannel);
+  const isDecisionValid = !selectedActionOption?.requiresDecision || Boolean(approvalDecision);
+  const needsDecisionFeedback = selectedActionOption?.requiresDecision &&
+    approvalDecision !== "APPROVED";
+  const isNotesValid = (
+    !selectedActionOption?.requiresNotes ||
+    (selectedAction === "record_design_decision" || selectedAction === "record_sample_decision"
+      ? !needsDecisionFeedback || Boolean(actionNotes.trim())
+      : Boolean(actionNotes.trim()))
+  ) && (!needsDecisionFeedback || Boolean(actionNotes.trim()));
+  const canAccessDesign = user?.permissions.includes("design:read") ?? false;
+  const orderTabs: Array<{ id: OrderDetailTab; label: string }> = [
+    { id: "workflow", label: text("orderWorkflow") },
+    ...(canAccessDesign ? [
+      { id: "design" as const, label: text("proofFiles") },
+      { id: "approvals" as const, label: text("approvalHistory") },
+    ] : []),
+    { id: "lines", label: text("lineItems") },
+    { id: "linked", label: text("linkedWork") },
+  ];
+  const canUploadDesignFiles = canAccessDesign && order.status === "DESIGN_IN_PROGRESS";
+  const canUploadApprovalEvidence = canAccessDesign &&
+    (order.status === "AWAITING_DESIGN_APPROVAL" || order.status === "AWAITING_SAMPLE_APPROVAL");
+  const uploadError = uploadMutation.error instanceof ApiError
+    ? uploadMutation.error.message
+    : uploadMutation.error instanceof Error
+      ? uploadMutation.error.message
+      : null;
+
+  function handleOrderTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    let nextIndex: number;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % orderTabs.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + orderTabs.length) % orderTabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = orderTabs.length - 1;
+    else return;
+
+    event.preventDefault();
+    setActiveOrderTab(orderTabs[nextIndex].id);
+    orderTabRefs.current[nextIndex]?.focus();
+  }
+
+  return (
+    <div className="page-stack order-detail-page">
+      <div className="page-heading-row">
+        <div>
+          <Link className="back-link" to="/orders">
+            <ArrowLeft size={16} />
+            {text("backToOrders")}
+          </Link>
+          <div className="detail-title">
+            <h2>{order.orderNumber}</h2>
+            <span className={`status-badge status-${order.status.toLowerCase()}`}>
+              {text(statusTranslationKeys[order.status] ?? "status")}
+            </span>
+          </div>
+          <p>
+            {user?.permissions.includes("clients:read") ? (
+              <Link className="inline-link" to={`/clients/${order.client.id}`}>{order.client.name}</Link>
+            ) : order.client.name}
+            <span className="detail-meta-separator">·</span>
+            {text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}
+          </p>
+        </div>
+        <div className="order-owner-summary">
+          <UserRound size={15} />
+          <span>{order.designer?.fullName ?? text("designerNotAssigned")}</span>
+        </div>
+      </div>
+
+      <div className="order-section-tabs" role="tablist" aria-label={text("orderWorkflow")}>
+        {orderTabs.map((tab, index) => (
+          <button
+            className={`order-section-tab${activeOrderTab === tab.id ? " active" : ""}`}
+            id={`order-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={activeOrderTab === tab.id}
+            aria-controls="order-panel"
+            tabIndex={activeOrderTab === tab.id ? 0 : -1}
+            key={tab.id}
+            ref={(element) => { orderTabRefs.current[index] = element; }}
+            onClick={() => setActiveOrderTab(tab.id)}
+            onKeyDown={(event) => handleOrderTabKeyDown(event, index)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div
+        className="order-section-panel"
+        id="order-panel"
+        role="tabpanel"
+        aria-labelledby={`order-tab-${activeOrderTab}`}
+        tabIndex={0}
+      >
+      {activeOrderTab === "workflow" && <section className="content-card workflow-card">
+        <div className="card-heading">
+          <div>
+            <p className="page-eyebrow">{text("orderWorkflow")}</p>
+            <h3>{text("lifecycleProgress")}</h3>
+          </div>
+          <span className="workflow-heading-icon"><Workflow size={18} /></span>
+        </div>
+
+        {/* The documented statuses stay in order; exceptional states appear as a separate status badge. */}
+        <ol className="lifecycle-stepper" aria-label={text("lifecycleProgress")}>
+          {lifecycleStatuses.map((status, index) => {
+            const isComplete = activeStepIndex >= 0 && index < activeStepIndex;
+            const isCurrent = status === activeStepStatus;
+            return (
+              <li className={isComplete ? "step-complete" : isCurrent ? "step-current" : "step-future"} key={status}>
+                <span className="lifecycle-step-marker">{isComplete ? <CheckCircle2 size={13} /> : index + 1}</span>
+                <span className="lifecycle-step-label">{text(statusTranslationKeys[status])}</span>
+              </li>
+            );
+          })}
+        </ol>
+
+        {order.status === "ON_HOLD" && (
+          <p className="workflow-state-note"><Clock3 size={15} /> {text("orderIsOnHold")}</p>
+        )}
+        {order.status === "CANCELLED" && (
+          <p className="workflow-state-note"><LockKeyhole size={15} /> {text("orderIsCancelled")}</p>
+        )}
+
+        {workflow.blockers.length > 0 && (
+          <div className="workflow-blockers" aria-live="polite">
+            <h4>{text("workflowBlockers")}</h4>
+            {workflow.blockers.map((blocker) => (
+              <p key={blocker.code}><LockKeyhole size={14} /> {text(blockerTranslationKeys[blocker.code] ?? "workflowPendingDependency")}</p>
+            ))}
+          </div>
+        )}
+
+        <div className="workflow-actions">
+          {workflow.availableActions.length > 0 ? workflow.availableActions.map((option) => (
+            <button
+              className={option.action === "cancel" ? "secondary-button workflow-danger-button" : "secondary-button"}
+              type="button"
+              key={option.action}
+              onClick={() => openAction(option.action)}
+              disabled={actionMutation.isPending}
+            >
+              {text(actionTranslationKeys[option.action])}
+            </button>
+          )) : (
+            <p className="workflow-no-actions">{text("noWorkflowActions")}</p>
+          )}
+        </div>
+
+        {selectedAction && selectedActionOption && (
+          <form className="workflow-action-form" onSubmit={submitAction}>
+            <div className="workflow-action-form-heading">
+              <strong>{text(actionTranslationKeys[selectedAction])}</strong>
+              <button className="text-button" type="button" onClick={() => setSelectedAction(null)}>
+                {text("cancel")}
+              </button>
+            </div>
+
+            {selectedActionOption.requiresDesigner && (
+              <label className="workflow-field">
+                <span>{text("assignDesigner")}</span>
+                <select
+                  value={selectedDesignerId}
+                  onChange={(event) => setSelectedDesignerId(event.target.value)}
+                  required
+                  disabled={designersQuery.isPending || designerOptions.length === 0}
+                >
+                  <option value="">{text("selectDesigner")}</option>
+                  {designerOptions.map((designer) => (
+                    <option value={designer.id} key={designer.id}>{designer.fullName}</option>
+                  ))}
+                </select>
+                {designersQuery.isPending && <small>{text("loading")}</small>}
+                {designersQuery.error && <small className="field-error">{text("designerListFailed")}</small>}
+                {!designersQuery.isPending && !designersQuery.error && designerOptions.length === 0 && (
+                  <small>{text("noActiveDesigners")}</small>
+                )}
+              </label>
+            )}
+
+            {selectedActionOption.requiresChannel && (
+              <label className="workflow-field">
+                <span>{text("approvalChannel")} · {text("required")}</span>
+                <select
+                  value={approvalChannel}
+                  onChange={(event) => setApprovalChannel(event.target.value)}
+                  required
+                >
+                  <option value="">{text("approvalChannel")}</option>
+                  {Object.entries(approvalChannelTranslationKeys).map(([channel, key]) => (
+                    <option value={channel} key={channel}>{text(key)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {selectedActionOption.requiresDecision && (
+              <label className="workflow-field">
+                <span>{text("approvalDecision")} · {text("required")}</span>
+                <select
+                  value={approvalDecision}
+                  onChange={(event) => setApprovalDecision(event.target.value)}
+                  required
+                >
+                  <option value="">{text("approvalDecision")}</option>
+                  {Object.entries(approvalDecisionTranslationKeys).map(([decision, key]) => (
+                    <option value={decision} key={decision}>{text(key)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {selectedActionOption.requiresDecision && designFiles.some((file) => file.kind === "APPROVAL_ATTACHMENT") && (
+              <fieldset className="workflow-field approval-attachment-select">
+                <legend>{text("approvalAttachment")}</legend>
+                {designFiles.filter((file) => file.kind === "APPROVAL_ATTACHMENT").map((file) => (
+                  <label className="checkbox-field" key={file.id}>
+                    <input
+                      type="checkbox"
+                      checked={selectedAttachmentIds.includes(file.id)}
+                      onChange={(event) => setSelectedAttachmentIds((current) =>
+                        event.target.checked
+                          ? [...current, file.id]
+                          : current.filter((id) => id !== file.id),
+                      )}
+                    />
+                    <span>{file.originalName}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+
+            <label className="workflow-field">
+              <span>
+                {selectedActionOption.requiresDecision ? text("approvalNotes") : text("actionNotes")}
+                {selectedActionOption.requiresNotes || needsDecisionFeedback
+                  ? ` · ${text("required")}`
+                  : ` · ${text("optional")}`}
+              </span>
+              <textarea
+                value={actionNotes}
+                onChange={(event) => setActionNotes(event.target.value)}
+                rows={3}
+                maxLength={1000}
+                required={selectedActionOption.requiresNotes || Boolean(needsDecisionFeedback)}
+                placeholder={text("actionNotesPlaceholder")}
+              />
+            </label>
+
+            {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
+            <div className="form-actions">
+              <button className="secondary-button" type="button" onClick={() => setSelectedAction(null)} disabled={actionMutation.isPending}>
+                {text("cancel")}
+              </button>
+              <button
+                className="primary-button"
+                type="submit"
+                disabled={actionMutation.isPending || !isNotesValid || !isDesignerActionValid || !isChannelValid || !isDecisionValid || (selectedAction === "assign_designer" && designersQuery.isPending)}
+              >
+                {actionMutation.isPending ? text("saving") : text("confirmAction")}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>}
+
+      {canAccessDesign && activeOrderTab === "design" && <section className="content-card design-files-section">
+        <div className="card-heading">
+          <div>
+            <h3>{text("proofFiles")}</h3>
+            <p>{text("designRevisions")}: {order.designRevisions} · {text("sampleRevisions")}: {order.sampleRevisions}</p>
+          </div>
+        </div>
+
+        {canUploadDesignFiles && (
+          <div className="file-upload-grid">
+            <form
+              className="file-upload-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (proofFile) uploadMutation.mutate({ kind: "PROOF", file: proofFile });
+              }}
+            >
+              <label className="workflow-field">
+                <span>{text("uploadProof")}</span>
+                <input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.pdf"
+                  onClick={(event) => { event.currentTarget.value = ""; }}
+                  onChange={(event) => setProofFile(event.target.files?.[0] ?? null)}
+                />
+                <small>{text("proofFileFormats")}</small>
+              </label>
+              <button className="secondary-button" type="submit" disabled={!proofFile || uploadMutation.isPending}>
+                {uploadMutation.isPending ? text("uploadingFile") : text("uploadProof")}
+              </button>
+            </form>
+
+            <form
+              className="file-upload-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (sourceFile) uploadMutation.mutate({ kind: "SOURCE", file: sourceFile });
+              }}
+            >
+              <label className="workflow-field">
+                <span>{text("uploadSource")}</span>
+                <input
+                  type="file"
+                  accept=".ai,.psd,.cdr"
+                  onClick={(event) => { event.currentTarget.value = ""; }}
+                  onChange={(event) => setSourceFile(event.target.files?.[0] ?? null)}
+                />
+                <small>{text("sourceFileFormats")}</small>
+              </label>
+              <button className="secondary-button" type="submit" disabled={!sourceFile || uploadMutation.isPending}>
+                {uploadMutation.isPending ? text("uploadingFile") : text("uploadSource")}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {canUploadApprovalEvidence && (
+          <form
+            className="file-upload-form approval-evidence-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (approvalEvidenceFile) uploadMutation.mutate({ kind: "APPROVAL_ATTACHMENT", file: approvalEvidenceFile });
+            }}
+          >
+            <label className="workflow-field">
+              <span>{text("approvalAttachment")}</span>
+              <input
+                type="file"
+                accept=".jpg,.jpeg,.png,.pdf"
+                onClick={(event) => { event.currentTarget.value = ""; }}
+                onChange={(event) => setApprovalEvidenceFile(event.target.files?.[0] ?? null)}
+              />
+              <small>{text("proofFileFormats")}</small>
+            </label>
+            <button className="secondary-button" type="submit" disabled={!approvalEvidenceFile || uploadMutation.isPending}>
+              {uploadMutation.isPending ? text("uploadingFile") : text("approvalAttachment")}
+            </button>
+          </form>
+        )}
+
+        {uploadError && <p className="form-error" role="alert">{uploadError}</p>}
+        {designFiles.length ? (
+          <div className="design-file-grid">
+            {designFiles.map((file) => <PrivateFileCard file={file} language={language} key={file.id} />)}
+          </div>
+        ) : (
+          <p className="state-message">{text("noDesignFiles")}</p>
+        )}
+      </section>}
+
+      {canAccessDesign && activeOrderTab === "approvals" && <section className="content-card approval-history-section">
+        <div className="card-heading"><h3>{text("approvalHistory")}</h3></div>
+        {approvals.length ? (
+          <div className="approval-history-list">
+            {approvals.map((approval) => (
+              <article className="approval-history-item" key={approval.id}>
+                <div className="approval-history-heading">
+                  <div>
+                    <strong>{text(approval.type === "DESIGN" ? "designApprovalRecord" : "sampleApprovalRecord")}</strong>
+                    <small>
+                      {text(approvalChannelTranslationKeys[approval.channel])} · {text("approvalRevision")} {approval.revision} · {approval.loggedBy}
+                    </small>
+                  </div>
+                  <span className={approval.isStalled ? "approval-state approval-stalled" : "approval-state"}>
+                    {approval.decision
+                      ? text(approvalDecisionTranslationKeys[approval.decision])
+                      : text("pendingApproval")}
+                  </span>
+                </div>
+                {approval.isStalled && <p className="approval-warning">{text("approvalStalled")}</p>}
+                {approval.dispatchNotes && <p>{text("approvalDispatchNotes")}: {approval.dispatchNotes}</p>}
+                {approval.decisionNotes && <p>{text("approvalNotes")}: {approval.decisionNotes}</p>}
+                <small className="approval-history-date">
+                  {new Date(approval.dispatchedAt).toLocaleString(language === "am" ? "am-ET" : "en-ET", { timeZone: "Africa/Addis_Ababa" })}
+                  {approval.decidedBy ? ` · ${approval.decidedBy}` : ""}
+                </small>
+                <div className="design-file-grid approval-file-grid">
+                  {approval.proof && <PrivateFileCard file={approval.proof} language={language} key={approval.proof.id} />}
+                  {approval.attachments.map((file) => <PrivateFileCard file={file} language={language} key={file.id} />)}
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="state-message">{text("noApprovalHistory")}</p>
+        )}
+      </section>}
+
+      {activeOrderTab === "lines" && <section className="content-card">
+        <div className="card-heading">
+          <div>
+            <h3>{text("lineItems")}</h3>
+            <p>{text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}</p>
+          </div>
+          {order.deliveryDeadline && (
+            <span className="deadline-chip">
+              {text("deadline")}: {new Date(order.deliveryDeadline).toLocaleDateString(language === "am" ? "am-ET" : "en-ET", { timeZone: "Africa/Addis_Ababa" })}
+            </span>
+          )}
+        </div>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>{text("description")}</th>
+                <th>{text("itemType")}</th>
+                <th>{text("quantity")}</th>
+                {canReadFinancial && <><th>{text("unitPrice")}</th><th>{text("subtotal")}</th></>}
+              </tr>
+            </thead>
+            <tbody>
+              {order.lines.map((line) => (
+                <tr key={line.id}>
+                  <td>
+                    <strong>{line.description}</strong>
+                    {line.specification?.type === "PRINT" && (
+                      <small className="order-line-specification">
+                        {text("dimensions")}: {line.specification.width} × {line.specification.height} {line.specification.dimensionUnit} · {line.specification.substrate}
+                      </small>
+                    )}
+                    {line.specification?.type === "GARMENT" && (
+                      <small className="order-line-specification">
+                        {garmentSizesSummary(line.specification.sizeQuantities, text)}
+                      </small>
+                    )}
+                  </td>
+                  <td>{line.itemType}</td>
+                  <td>{line.quantity} {line.unit}</td>
+                  {canReadFinancial && <><td>{line.unitPrice ?? "—"}</td><td>{line.subtotalAmount ?? "—"}</td></>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>}
+
+      {activeOrderTab === "linked" && <section className="content-card linked-work-card">
+        <div className="card-heading"><h3>{text("linkedWork")}</h3></div>
+        {order.linkedOrders.length ? (
+          <div className="linked-order-list">
+            {order.linkedOrders.map((linkedOrder) => (
+              <Link className="linked-order-card" to={`/orders/${encodeURIComponent(linkedOrder.id)}`} key={linkedOrder.id}>
+                <span className="linked-order-icon"><Link2 size={16} /></span>
+                <span>
+                  <strong>{linkedOrder.orderNumber}</strong>
+                  <small>{text(linkedOrder.category === "PRINTING" ? "printing" : "garmentCategory")} · {text(statusTranslationKeys[linkedOrder.status] ?? "status")}</small>
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="state-message">{text("noLinkedOrders")}</p>
+        )}
+
+        {canManageLinks && canLinkDepartmentOrders && (
+          <form className="linked-order-form" onSubmit={submitOrderLink}>
+            <label>
+              <span>{text("linkDepartmentOrder")}</span>
+              <select
+                required
+                value={selectedLinkedOrderId}
+                onChange={(event) => setSelectedLinkedOrderId(event.target.value)}
+                disabled={linkCandidatesQuery.isPending || !linkCandidatesQuery.data?.data.length || linkOrderMutation.isPending}
+              >
+                <option value="">{text("selectLinkedOrder")}</option>
+                {linkCandidatesQuery.data?.data.map((candidate) => (
+                  <option value={candidate.id} key={candidate.id}>
+                    {candidate.orderNumber} · {text(candidate.category === "PRINTING" ? "printing" : "garmentCategory")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {linkCandidatesQuery.isPending && <p className="form-note">{text("loading")}</p>}
+            {!linkCandidatesQuery.isPending && !linkCandidatesQuery.error && !linkCandidatesQuery.data?.data.length && (
+              <p className="form-note">{text("noLinkCandidates")}</p>
+            )}
+            {linkCandidatesQuery.error && (
+              <div className="inline-error" role="alert">
+                <p>{linkCandidatesQuery.error instanceof ApiError ? linkCandidatesQuery.error.message : text("loadFailed")}</p>
+                <button className="text-button" type="button" onClick={() => void linkCandidatesQuery.refetch()}>{text("retry")}</button>
+              </div>
+            )}
+            {linkError && <p className="inline-error" role="alert">{linkError}</p>}
+            <button
+              className="secondary-button"
+              type="submit"
+              disabled={!selectedLinkedOrderId || linkOrderMutation.isPending}
+            >
+              {linkOrderMutation.isPending ? text("linkingOrder") : text("linkOrder")}
+            </button>
+          </form>
+        )}
+      </section>}
+
+      </div>
+
+      <div className="detail-columns">
+        <section className="content-card">
+          <div className="card-heading"><h3>{text("orderTimeline")}</h3></div>
+          {timeline.length ? (
+            <ol className="timeline">
+              {timeline.map((entry) => (
+                <li key={entry.id}>
+                  <span className="timeline-marker"><Clock3 size={15} /></span>
+                  <div>
+                    <strong>{entry.action.replace(/_/g, " ")}</strong>
+                    <p>
+                      {entry.fromStatus ? `${text(statusTranslationKeys[entry.fromStatus] ?? "status")} → ` : ""}
+                      {text(statusTranslationKeys[entry.toStatus] ?? "status")}
+                    </p>
+                    {entry.notes && <p>{entry.notes}</p>}
+                    <small>{entry.changedBy} · {new Date(entry.createdAt).toLocaleString(language === "am" ? "am-ET" : "en-ET", { timeZone: "Africa/Addis_Ababa" })}</small>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="state-message">{text("noHistory")}</p>}
+        </section>
+
+        {canReadFinancial && (
+          <section className="content-card financial-card">
+            <div className="card-heading"><h3>{text("financialSummary")}</h3></div>
+            <dl className="financial-list">
+              <div><dt>{text("total")}</dt><dd>{order.totalAmount} ETB</dd></div>
+              <div><dt>{text("paymentTerms")}</dt><dd>{order.paymentTerms?.replace(/_/g, " ") ?? "—"}</dd></div>
+              <div><dt>{text("paymentStatus")}</dt><dd>{order.paymentStatus?.replace(/_/g, " ") ?? "—"}</dd></div>
+            </dl>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
