@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { LockKeyhole } from "lucide-react";
 import { useSession } from "./auth/SessionContext";
@@ -15,6 +15,8 @@ import { AuditLogPage } from "./features/audit/AuditLogPage";
 import { ReportsPage } from "./features/reports/ReportsPage";
 import { UserManagementPage } from "./features/users/UserManagementPage";
 import { AlertsPage } from "./features/notifications/AlertsPage";
+import { ProfilePage } from "./features/profile/ProfilePage";
+import { SettingsPage } from "./features/settings/SettingsPage";
 import { FloorInventoryPageRoute, InventoryManagementPage } from "./features/inventory/InventoryPages";
 import {
   FloorTicketsPage,
@@ -85,7 +87,11 @@ function PermissionRoute({
   return children;
 }
 
-function getRoutePage(route: WorkspaceRoute, language: Language) {
+function getRoutePage(
+  route: WorkspaceRoute,
+  language: Language,
+  onChangeLanguage: (language: Language) => void,
+) {
   switch (route.path) {
     case "/dashboard":
       return <DashboardPage language={language} />;
@@ -117,6 +123,10 @@ function getRoutePage(route: WorkspaceRoute, language: Language) {
       return <UserManagementPage language={language} />;
     case "/alerts":
       return <AlertsPage language={language} />;
+    case "/profile":
+      return <ProfilePage language={language} />;
+    case "/settings":
+      return <SettingsPage language={language} onChangeLanguage={onChangeLanguage} />;
     case "/clients":
       return <ClientsPage language={language} />;
     case "/clients/:id":
@@ -128,6 +138,13 @@ function getRoutePage(route: WorkspaceRoute, language: Language) {
 
 export default function App() {
   const [language, setLanguage] = useState<Language>("en");
+  const { user } = useSession();
+
+  useEffect(() => {
+    if (user?.preferences?.language) {
+      setLanguage(user.preferences.language === "AM" ? "am" : "en");
+    }
+  }, [user?.preferences?.language]);
 
   return (
     <div lang={language} className={language === "am" ? "app app-am" : "app"}>
@@ -142,7 +159,7 @@ export default function App() {
                 path={route.path.slice(1)}
                 element={
                   <PermissionRoute route={route} language={language}>
-                    {getRoutePage(route, language)}
+                    {getRoutePage(route, language, setLanguage)}
                   </PermissionRoute>
                 }
               />

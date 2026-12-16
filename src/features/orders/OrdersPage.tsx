@@ -6,6 +6,7 @@ import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 import { workspaceRoutes } from "../../lib/routes";
+import { formatDateForUser } from "../../lib/dateFormat";
 
 interface OrderRow {
   id: string;
@@ -119,7 +120,7 @@ export function OrdersPage({ language }: { language: Language }) {
                     <td>{order.client.name}</td>
                     <td>{text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}</td>
                     <td><span className={`status-badge status-${order.status.toLowerCase()}`}>{order.status.replace(/_/g, " ")}</span></td>
-                    <td>{order.deliveryDeadline ? new Date(order.deliveryDeadline).toLocaleDateString() : "—"}</td>
+                    <td>{order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</td>
                     {user?.permissions.includes("orders:read:financial") && (
                       <td>{order.totalAmount ? `${order.totalAmount} ETB` : "—"}</td>
                     )}

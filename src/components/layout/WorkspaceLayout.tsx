@@ -25,6 +25,7 @@ import { LanguageSwitch } from "../LanguageSwitch";
 import { workspaceRoutes } from "../../lib/routes";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 import { apiClient, type NotificationListResponse, type UserNotification } from "../../lib/api";
+import { formatDateForUser } from "../../lib/dateFormat";
 
 type IconType = typeof LayoutDashboard;
 
@@ -40,6 +41,7 @@ const iconByPath: Record<string, IconType> = {
   "/reports": ChartNoAxesCombined,
   "/audit-log": FileClock,
   "/settings": Settings,
+  "/profile": UserRound,
   "/users": UserCog,
   "/output-logger": ClipboardPenLine,
   "/alerts": Bell,
@@ -54,7 +56,7 @@ const desktopGroups: Array<{
   { label: "productionGroup", routes: ["/design-queue", "/floor-tickets", "/output-logger"] },
   {
     label: "managementGroup",
-    routes: ["/users", "/inventory", "/billing", "/reports", "/audit-log", "/settings"],
+    routes: ["/users", "/inventory", "/billing", "/reports", "/audit-log", "/profile", "/settings"],
   },
 ];
 
@@ -147,6 +149,7 @@ export function WorkspaceLayout({
           if (eventName === "notification.created" || eventName === "notification.read") {
             void queryClient.invalidateQueries({ queryKey: ["notifications", user.id, "list"] });
             void queryClient.invalidateQueries({ queryKey: ["notifications", user.id, "alerts"] });
+            void queryClient.invalidateQueries({ queryKey: ["dashboard", user.id] });
           }
         }, activeController.signal);
       } catch (error) {
@@ -411,11 +414,7 @@ export function WorkspaceLayout({
                           <span>
                             <strong>{language === "am" ? item.titleAm : item.titleEn}</strong>
                             <small>{language === "am" ? item.messageAm : item.messageEn}</small>
-                            <small>{new Intl.DateTimeFormat(language === "am" ? "am-ET" : "en-ET", {
-                              timeStyle: "short",
-                              dateStyle: "short",
-                              timeZone: "Africa/Addis_Ababa",
-                            }).format(new Date(item.createdAt))}</small>
+                            <small>{formatDateForUser(item.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
                           </span>
                         </Link>
                       ))}
@@ -428,9 +427,10 @@ export function WorkspaceLayout({
               )}
             </div>
             <LanguageSwitch language={language} onChange={onChangeLanguage} />
-            <div className="topbar-profile" title={user?.fullName}>
+            <Link className="topbar-profile" to="/profile" title={text("myProfile")} aria-label={text("myProfile")}>
               <span className="avatar avatar-small">{user?.fullName.charAt(0).toUpperCase()}</span>
-            </div>
+              <span className="topbar-profile-name">{user?.fullName}</span>
+            </Link>
           </div>
         </header>
         <main className="workspace-content">

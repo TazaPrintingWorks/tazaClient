@@ -15,6 +15,7 @@ import {
   type MassTicketData,
 } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
+import { formatDateForUser } from "../../lib/dateFormat";
 
 type InventoryAction = "approve" | "reject";
 type InventoryTransferDecision = "receive" | "reject";
@@ -425,6 +426,7 @@ function RequestList({
   isCount?: boolean;
 }) {
   const text = useInventoryText(language);
+  const { user } = useSession();
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: InventoryAction }) =>
@@ -449,7 +451,7 @@ function RequestList({
               <div>
                 <strong>{item.item.name} · {isCount ? item.countedQuantity : item.quantity} {item.item.unit}</strong>
                 <span>{item.location.name} · {isCount ? `${text("expectedStock")}: ${item.expectedQuantity}` : item.reason}</span>
-                <small>{new Date(item.createdAt).toLocaleString(language === "am" ? "am-ET" : "en-ET")}</small>
+                <small>{formatDateForUser(item.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
                 {item.status !== "PENDING" && item.decisionNotes && <small>{item.decisionNotes}</small>}
               </div>
               <span className={`inventory-status status-${item.status.toLowerCase()}`}>{text(item.status === "PENDING" ? "pending" : item.status === "APPROVED" ? "approved" : "rejected")}</span>
@@ -539,6 +541,7 @@ function MovementList({
   movements: InventoryOverviewData["movements"];
 }) {
   const text = useInventoryText(language);
+  const { user } = useSession();
   return (
     <section className="content-card inventory-section">
       <div className="card-heading"><h3>{text("movementHistory")}</h3><ArrowDownToLine size={19} aria-hidden="true" /></div>
@@ -551,7 +554,7 @@ function MovementList({
             <tbody>
               {movements.map((movement) => (
                 <tr key={movement.id}>
-                  <td>{new Date(movement.createdAt).toLocaleString(language === "am" ? "am-ET" : "en-ET")}</td>
+                  <td>{formatDateForUser(movement.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</td>
                   <td>{movement.item.name}</td>
                   <td>{movement.location.name}</td>
                   <td>{movement.type.replace(/_/g, " ")}</td>

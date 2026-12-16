@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Clock3, FileImage } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ApiError, apiClient } from "../../lib/api";
+import { useSession } from "../../auth/SessionContext";
+import { formatDateForUser } from "../../lib/dateFormat";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 
 interface DesignQueueItem {
@@ -30,6 +32,7 @@ const queueStatusLabels: Record<string, TranslationKey> = {
 };
 
 export function DesignQueuePage({ language }: { language: Language }) {
+  const { user } = useSession();
   const text = (key: TranslationKey) => translate(language, key);
   const queueQuery = useQuery({
     queryKey: ["design-queue"],
@@ -87,7 +90,7 @@ export function DesignQueuePage({ language }: { language: Language }) {
               </span>
               <span className="design-queue-deadline">
                 {item.deliveryDeadline
-                  ? new Date(item.deliveryDeadline).toLocaleDateString(language === "am" ? "am-ET" : "en-ET", { timeZone: "Africa/Addis_Ababa" })
+                  ? formatDateForUser(item.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")
                   : "—"}
               </span>
               <ArrowUpRight size={16} />

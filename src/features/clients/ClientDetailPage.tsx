@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowUpRight, Pencil, UserRound } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
+import { formatDateForUser } from "../../lib/dateFormat";
 
 type ClientType = "INDIVIDUAL" | "COMPANY" | "GOVERNMENT" | "NGO";
 
@@ -229,7 +230,7 @@ export function ClientDetailPage({ language }: { language: Language }) {
                     <td><Link className="table-primary-link" to={`/orders/${order.id}`}>{order.orderNumber}</Link></td>
                     <td>{order.category.replace(/_/g, " ")}</td>
                     <td><span className={`status-badge status-${order.status.toLowerCase()}`}>{order.status.replace(/_/g, " ")}</span></td>
-                    <td>{order.deliveryDeadline ? new Date(order.deliveryDeadline).toLocaleDateString() : "—"}</td>
+                    <td>{order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</td>
                     <td><Link className="icon-link" to={`/orders/${order.id}`} aria-label={`${order.orderNumber} details`}><ArrowUpRight size={17} /></Link></td>
                   </tr>
                 ))}

@@ -16,6 +16,7 @@ interface SessionContextValue {
   restoreError: string | null;
   signIn: (identifier: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  refreshUser: () => Promise<SessionUser>;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -66,6 +67,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUser(signedInUser);
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const response = await apiClient.request<{ user: SessionUser }>("/auth/me");
+    setUser(response.user);
+    return response.user;
+  }, []);
+
   const signOut = useCallback(async () => {
     try {
       await apiClient.logout();
@@ -80,8 +87,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [clearSession]);
 
   const value = useMemo(
-    () => ({ user, isRestoring, restoreError, signIn, signOut }),
-    [user, isRestoring, restoreError, signIn, signOut],
+    () => ({ user, isRestoring, restoreError, signIn, signOut, refreshUser }),
+    [user, isRestoring, restoreError, signIn, signOut, refreshUser],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

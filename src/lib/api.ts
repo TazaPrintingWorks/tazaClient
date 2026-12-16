@@ -2,6 +2,11 @@ export interface SessionUser {
   id: string;
   username: string;
   fullName: string;
+  phone: string | null;
+  preferences: {
+    language: "EN" | "AM";
+    calendarMode: "GREGORIAN" | "ETHIOPIAN";
+  };
   role:
     | "FIRST_MANAGER"
     | "SECOND_MANAGER"
@@ -253,7 +258,8 @@ export interface DashboardAttentionItem {
 }
 
 export interface DashboardSummary {
-  scope: "MANAGEMENT" | "DESIGN" | "ACCOUNTING" | "PRINTING" | "GARMENT" | "ADMINISTRATION";
+  scope: "MANAGEMENT" | "OPERATIONS" | "DESIGN" | "ACCOUNTING" | "PRINTING" | "GARMENT" | "ADMINISTRATION";
+  role: SessionUser["role"];
   generatedAt: string;
   kpis: {
     activeOrders: number;
@@ -272,6 +278,82 @@ export interface DashboardSummary {
     inventoryAlerts: boolean;
     productionTickets: boolean;
     receivables: boolean;
+  };
+  roleData?: {
+    designer?: {
+      assignedCount: number;
+      awaitingApproval: number;
+      dueSoon: number;
+      orders: Array<{
+        id: string;
+        orderNumber: string;
+        status: string;
+        deliveryDeadline: string | null;
+        designRevisions: number;
+        clientName: string;
+      }>;
+    };
+    floor?: {
+      floorScope: "PRINTING" | "GARMENT";
+      workspaceMode: "OPERATOR" | "LEAD";
+      myTicketCount: number;
+      queued: number;
+      inProgress: number;
+      paused: number;
+      completedToday: number;
+      tickets: Array<{
+        id: string;
+        kind: "SAMPLE" | "MASS";
+        status: string;
+        targetQuantity: string;
+        orderNumber: string;
+        description: string;
+        unit: string;
+        pauseReason: string | null;
+        deliveryDeadline: string | null;
+      }>;
+    };
+    accounting?: {
+      uninvoicedCompletions: number;
+      pendingDepositInvoices: number;
+      chequesInTransit: number;
+      overdueInvoices: number;
+      outstandingAmount: number;
+    };
+    accountingSummary?: { outstandingAmount: number; overdueInvoices: number };
+    administration?: {
+      totalUsers: number;
+      activeUsers: number;
+      inactiveUsers: number;
+      usersByRole: Array<{ role: string; count: number }>;
+    };
+    management?: {
+      inventoryAlerts: Array<{
+        itemName: string;
+        unit: string;
+        available: string;
+        reorderLevel: string;
+        locationName: string;
+      }>;
+      ticketGroups: Array<{ status: string; count: number }>;
+    };
+    operations?: {
+      activeTickets: number;
+      pausedTickets: number;
+      ticketGroups: Array<{ status: string; count: number }>;
+      tickets: Array<{
+        id: string;
+        kind: "SAMPLE" | "MASS";
+        status: string;
+        floorScope: "OFFICE" | "PRINTING" | "GARMENT";
+        pauseReason: string | null;
+        orderNumber: string;
+        clientName: string;
+        description: string;
+        unit: string;
+        deliveryDeadline: string | null;
+      }>;
+    };
   };
 }
 

@@ -4,6 +4,7 @@ import { Check, FilePlus2, Printer, RotateCcw, Send, ShieldCheck } from "lucide-
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
+import { formatDateForUser } from "../../lib/dateFormat";
 
 type ChequeEvent = {
   id: string;
@@ -968,6 +969,7 @@ function DeliveryPrint({
   onClose: () => void;
 }) {
   const text = useBillingText(language);
+  const { user } = useSession();
   const query = useQuery({
     queryKey: ["billing", "delivery", deliveryId],
     queryFn: () => apiClient.request<{ data: DeliveryDetails }>(`/billing/deliveries/${encodeURIComponent(deliveryId)}`),
@@ -994,7 +996,7 @@ function DeliveryPrint({
             <div><dt>Order number / የትዕዛዝ ቁጥር</dt><dd>{delivery.orderNumber}</dd></div>
             <div><dt>Client / ደንበኛ</dt><dd>{delivery.clientName}</dd></div>
             <div><dt>Received by / ተቀባይ</dt><dd>{delivery.recipientName}</dd></div>
-            <div><dt>Date / ቀን</dt><dd>{new Date(delivery.deliveredAt ?? delivery.signedAt ?? Date.now()).toLocaleDateString()}</dd></div>
+            <div><dt>Date / ቀን</dt><dd>{formatDateForUser(delivery.deliveredAt ?? delivery.signedAt ?? new Date(), language, user?.preferences.calendarMode ?? "GREGORIAN")}</dd></div>
           </dl>
           <table>
             <thead><tr><th>Item / ዕቃ</th><th>Quantity / ብዛት</th><th>Unit / መለኪያ</th></tr></thead>

@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
+import { formatDateForUser } from "../../lib/dateFormat";
 
 type TicketStatus =
   | "WAITING_MATERIALS"
@@ -452,7 +453,7 @@ export function ProductionTicketPage({ language }: { language: Language }) {
             {ticket.outputs.map((output) => (
               <li key={output.id}>
                 <strong>{text("goodQuantity")}: {output.goodQuantity} · {text("scrapQuantity")}: {output.scrapQuantity}</strong>
-                <small>{output.reportedBy.fullName} · {new Date(output.createdAt).toLocaleString(language === "am" ? "am-ET" : "en-ET")}</small>
+                <small>{output.reportedBy.fullName} · {formatDateForUser(output.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
               </li>
             ))}
           </ul>

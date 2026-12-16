@@ -8,6 +8,7 @@ import {
   type UserNotification,
 } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
+import { formatDateForUser } from "../../lib/dateFormat";
 
 /** Displays the signed-in user's persistent, private notification history. */
 export function AlertsPage({ language }: { language: Language }) {
@@ -61,11 +62,7 @@ export function AlertsPage({ language }: { language: Language }) {
 
   /** Formats dates consistently with the Addis Ababa operating timezone. */
   function formatCreatedAt(value: string): string {
-    return new Intl.DateTimeFormat(language === "am" ? "am-ET" : "en-ET", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Africa/Addis_Ababa",
-    }).format(new Date(value));
+    return formatDateForUser(value, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime");
   }
 
   return (

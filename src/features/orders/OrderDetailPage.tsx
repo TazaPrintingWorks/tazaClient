@@ -15,6 +15,7 @@ import {
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient, type AssignableDesigner, type OrderWorkflowAction, type OrderWorkflowSnapshot } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
+import { formatDateForUser } from "../../lib/dateFormat";
 
 interface OrderLine {
   id: string;
@@ -896,7 +897,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
                 {approval.dispatchNotes && <p>{text("approvalDispatchNotes")}: {approval.dispatchNotes}</p>}
                 {approval.decisionNotes && <p>{text("approvalNotes")}: {approval.decisionNotes}</p>}
                 <small className="approval-history-date">
-                  {new Date(approval.dispatchedAt).toLocaleString(language === "am" ? "am-ET" : "en-ET", { timeZone: "Africa/Addis_Ababa" })}
+                  {formatDateForUser(approval.dispatchedAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}
                   {approval.decidedBy ? ` · ${approval.decidedBy}` : ""}
                 </small>
                 <div className="design-file-grid approval-file-grid">
@@ -919,7 +920,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
           </div>
           {order.deliveryDeadline && (
             <span className="deadline-chip">
-              {text("deadline")}: {new Date(order.deliveryDeadline).toLocaleDateString(language === "am" ? "am-ET" : "en-ET", { timeZone: "Africa/Addis_Ababa" })}
+              {text("deadline")}: {formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")}
             </span>
           )}
         </div>
@@ -1034,7 +1035,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
                       {text(statusTranslationKeys[entry.toStatus] ?? "status")}
                     </p>
                     {entry.notes && <p>{entry.notes}</p>}
-                    <small>{entry.changedBy} · {new Date(entry.createdAt).toLocaleString(language === "am" ? "am-ET" : "en-ET", { timeZone: "Africa/Addis_Ababa" })}</small>
+                    <small>{entry.changedBy} · {formatDateForUser(entry.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
                   </div>
                 </li>
               ))}

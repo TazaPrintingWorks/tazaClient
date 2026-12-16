@@ -39,19 +39,12 @@ not shown in navigation unless the current user has its permission.
 | `/billing` | Invoice issuance, payment collection, cheque tracking, receivable aging, credit authorization, and signed partial delivery |
 | `/reports` | Date-filtered operational reports and permission-gated financial summaries with CSV export |
 | `/audit-log` | Permission-protected, searchable audit history with cursor pagination |
-| `/settings` | Explicit unavailable state |
+| `/settings` | API-backed language/calendar preferences, notification categories, Telegram link and browser push controls |
 | `/output-logger` | Queue of in-progress tickets linking directly to their output form |
 | `/alerts` | Persistent notification history, unread state, and mark-as-read controls |
 | Unknown paths | Not found |
 
-The dashboard currently reads from the Order model and does not yet include
-ticket metrics, inventory alerts, payments, or receivables. Floor users receive
-category-scoped aggregate counts and do not receive order names in the
-attention queue. Inventory workflows, billing, audit history, reports, and
-staff-account administration are connected. Server-side notification history,
-role-safe event delivery, SSE, unread badge updates, and an Alerts inbox are now
-connected. Telegram/push delivery and personal notification preferences remain
-for a later milestone.
+The dashboard now selects a distinct API scope and page composition for each of the nine roles. First Manager receives the executive view; Second Manager receives the operations queue; Designer receives assigned design work; Accountant receives permitted finance queues; floor leads receive their floor queue; operators receive only their assigned tickets; System Administrator receives account-health information. Designers and floor staff do not receive financial aggregates. Profile editing and Settings are connected for all roles. Persistent in-app notifications, role/floor recipient selection, SSE unread counters, Telegram linking, browser push subscriptions, and personal notification preferences are implemented. Telegram and browser push still require the optional server-side credentials and public HTTPS configuration described in the Milestone 12 guide.
 
 ## Local API setup
 
@@ -335,3 +328,25 @@ The milestone source files are included in the accompanying project package. The
 
 - Apply the new migration using `npm run db:deploy` from `server/`, then run `npm run db:generate` and `npm run db:seed` to add `notifications:read` to existing role permissions.
 - Server/client full typecheck, Vitest, and production build must be run after dependency installation on the development machine. No database connection or live multi-browser SSE integration test was available in this editing environment.
+
+
+## Development milestone 12 — Role workspaces, profile, settings, Telegram and Web Push
+
+- Split the dashboard API and client page by role: executive management, operations, designer, accountant, printing lead/operator, garment lead/operator, and system administration. The First Manager and Second Manager have separate data scopes and workspace layouts.
+- Floor operators receive only their own assigned production tickets; floor leads receive their own floor's ticket queue. Designer work is filtered to orders assigned to the current designer. Finance aggregates are limited to finance-authorized office roles.
+- Added self-service `/profile` for all roles: full name and phone updates, read-only username/role/floor, duplicate phone protection, current-password verification, strong new-password validation, other-session revocation, and audit entries.
+- Replaced the unavailable `/settings` page with persisted account preferences for language, calendar, external notification categories, Telegram, and browser push. All nine roles have `profile:read`, `settings:read`, and `settings:update` permissions.
+- Added `UserPreference`, `TelegramAccount`, `TelegramLinkToken`, and `WebPushSubscription` models with migration `20261222000000_profile_preferences_integrations`.
+- Added one-time, ten-minute Telegram linking, private-chat-only account binding, webhook-secret verification, unlink support, and audit records.
+- Added VAPID configuration validation, a key-generation script, browser push subscriptions, RFC 8291 payload encryption, expired-endpoint cleanup, and audit records. Push delivery failures cannot undo the persistent in-app notification.
+- Preserved per-user persistent notifications and authenticated SSE. New notification and unread-count events update every active session for that user; all nine roles have a private inbox permission. Notifications are selected server-side by role and floor.
+- Added Ethiopian/Gregorian date formatting according to each user's saved preference across dashboard, orders, design queue, order detail, alerts, inventory, production history, audit log, and delivery note screens.
+- Added dashboard-scope tests for First Manager, Second Manager, Accountant, System Administrator, Designer, and floor roles; added permission checks for profile/settings access for all supported roles.
+
+### Validation for milestone 12
+
+- Static TypeScript/TSX transpilation covered 100 non-declaration implementation, test, and script files with zero syntax diagnostics; relative TypeScript imports resolved.
+- English and Amharic dictionaries contain 553 matching keys with no duplicate keys.
+- The date formatter was exercised in the available Intl runtime for Gregorian and Ethiopic calendar output.
+- Full dependency-backed typecheck, Vitest, Vite build, Prisma validation, and live integrations were not run in this container because npm dependencies could not be installed from the available cache/registry. Run the full command set in `README_Milestone_12.md` on the local development computer.
+- Apply the new migration using `npm run db:deploy`, generate Prisma Client, and seed the updated permission grants before testing. Telegram and browser push require optional server environment configuration.

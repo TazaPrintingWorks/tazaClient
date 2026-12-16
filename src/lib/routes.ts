@@ -99,9 +99,15 @@ export const workspaceRoutes: WorkspaceRoute[] = [
     permission: "users:read",
   },
   {
+    path: "/profile",
+    titleKey: "myProfile",
+    descriptionKey: "profileDescription",
+    permission: "profile:read",
+  },
+  {
     path: "/settings",
     titleKey: "settings",
-    descriptionKey: "moduleUnavailableText",
+    descriptionKey: "settingsDescription",
     permission: "settings:read",
   },
   {

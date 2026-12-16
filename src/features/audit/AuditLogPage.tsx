@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
+import { formatDateForUser } from "../../lib/dateFormat";
 
 interface AuditEntry {
   id: string;
@@ -46,15 +47,6 @@ export function AuditLogPage({ language }: { language: Language }) {
     event.preventDefault();
     setAppliedSearch(searchText.trim());
   }
-
-  const dateFormatter = new Intl.DateTimeFormat(
-    language === "am" ? "am-ET" : "en-ET",
-    {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Africa/Addis_Ababa",
-    },
-  );
 
   return (
     <div className="page-stack audit-page">
@@ -109,7 +101,7 @@ export function AuditLogPage({ language }: { language: Language }) {
               <tbody>
                 {entries.map((entry) => (
                   <tr key={entry.id}>
-                    <td>{dateFormatter.format(new Date(entry.createdAt))}</td>
+                    <td>{formatDateForUser(entry.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</td>
                     <td>{entry.actorName}</td>
                     <td>{entry.action.replace(/_/g, " ")}</td>
                     <td>
