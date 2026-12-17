@@ -1,3 +1,5 @@
+import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
+import { UserRound } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
@@ -29,12 +31,55 @@ export function ProfilePage({ language }: { language: Language }) {
   const [passwordError, setPasswordError] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
 
   // Refresh visible profile values after session restore or server-side profile updates.
   useEffect(() => {
     setFullName(user?.fullName ?? "");
     setPhone(user?.phone ?? "");
   }, [user?.id, user?.fullName, user?.phone]);
+
+  async function uploadAvatar(file?: File) {
+    if (!file) return;
+    setAvatarError("");
+    if (!(["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+      setAvatarError(text("avatarInvalidType"));
+      return;
+    }
+    if (file.size > 1_500_000) {
+      setAvatarError(text("avatarTooLarge"));
+      return;
+    }
+    setAvatarBusy(true);
+    try {
+      const imageDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not read image."));
+        reader.onerror = () => reject(new Error("Could not read image."));
+        reader.readAsDataURL(file);
+      });
+      await apiClient.request("/auth/me/avatar", { method: "PUT", body: JSON.stringify({ imageDataUrl }) });
+      await refreshUser();
+    } catch (error) {
+      setAvatarError(error instanceof ApiError ? error.message : text("saveFailed"));
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    setAvatarBusy(true);
+    setAvatarError("");
+    try {
+      await apiClient.request("/auth/me/avatar", { method: "DELETE" });
+      await refreshUser();
+    } catch (error) {
+      setAvatarError(error instanceof ApiError ? error.message : text("saveFailed"));
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,6 +127,7 @@ export function ProfilePage({ language }: { language: Language }) {
 
   return (
     <div className="page-stack account-page">
+      <AccountSectionTabs language={language} />
       <div className="page-heading-row">
         <div>
           <p className="page-eyebrow">{text("accountInformation")}</p>
@@ -90,15 +136,18 @@ export function ProfilePage({ language }: { language: Language }) {
         </div>
       </div>
 
-      <section className="content-card account-summary-card">
-        <div className="account-avatar">{user?.fullName.charAt(0).toUpperCase()}</div>
-        <div className="account-summary-copy">
-          <h3>{user?.fullName}</h3>
-          <p>{user?.username}</p>
-          <div className="account-summary-meta">
-            <span>{user ? text(roleTranslationKey[user.role]) : ""}</span>
-            <span>{user?.floorScope === "PRINTING" ? text("largeFormat") : user?.floorScope === "GARMENT" ? text("garment") : text("office")}</span>
+      <section className="content-card profile-photo-card">
+        <div className="profile-photo-preview">
+          {user?.avatarData ? <img src={user.avatarData} alt={text("profilePhoto")} /> : <UserRound size={30} aria-hidden="true" />}
+        </div>
+        <div className="profile-photo-controls">
+          <strong>{text("profilePhoto")}</strong>
+          <p>{text("profilePhotoHelp")}</p>
+          <div className="form-actions">
+            <label className="secondary-button profile-upload-button">{avatarBusy ? text("saving") : text("uploadPhoto")}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={avatarBusy} onChange={(event) => { void uploadAvatar(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>
+            {user?.avatarData && <button type="button" className="secondary-button" disabled={avatarBusy} onClick={() => void removeAvatar()}>{text("removePhoto")}</button>}
           </div>
+          {avatarError && <p className="form-feedback error" role="alert">{avatarError}</p>}
         </div>
       </section>
 

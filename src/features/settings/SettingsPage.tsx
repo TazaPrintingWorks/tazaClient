@@ -1,14 +1,24 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Bell, CalendarDays, Languages, Link2, Smartphone } from "lucide-react";
+import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Bell, CalendarDays, Languages, Link2, Palette, Smartphone } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 import { formatDateForUser } from "../../lib/dateFormat";
+import {
+  applyDisplayPreferences,
+  type FontFamilyPreference,
+  type FontSizePreference,
+  type ThemePreference,
+} from "../../lib/displayPreferences";
 
 interface UserPreferences {
   language: "EN" | "AM";
   calendarMode: "GREGORIAN" | "ETHIOPIAN";
+  fontSize: FontSizePreference;
+  fontFamily: FontFamilyPreference;
+  theme: ThemePreference;
   telegramEnabled: boolean;
   pushEnabled: boolean;
   orderUpdates: boolean;
@@ -33,6 +43,9 @@ interface PushConfiguration {
 const defaultPreferences: UserPreferences = {
   language: "EN",
   calendarMode: "GREGORIAN",
+  fontSize: "MEDIUM",
+  fontFamily: "INTER",
+  theme: "LIGHT",
   telegramEnabled: false,
   pushEnabled: false,
   orderUpdates: true,
@@ -57,7 +70,7 @@ export function SettingsPage({
   language: Language;
   onChangeLanguage: (language: Language) => void;
 }) {
-  const { refreshUser } = useSession();
+  const { user, refreshUser } = useSession();
   const queryClient = useQueryClient();
   const text = (key: Parameters<typeof translate>[1]) => translate(language, key);
   const preferencesQuery = useQuery({
@@ -74,6 +87,8 @@ export function SettingsPage({
   });
 
   const [preferences, setPreferences] = useState<UserPreferences>(defaultPreferences);
+  const savedPreferencesRef = useRef(user?.preferences);
+  savedPreferencesRef.current = user?.preferences;
   const [saving, setSaving] = useState(false);
   const [busyIntegration, setBusyIntegration] = useState(false);
   const [message, setMessage] = useState("");
@@ -82,8 +97,20 @@ export function SettingsPage({
   const push = pushQuery.data?.data;
 
   useEffect(() => {
-    if (preferencesQuery.data?.data) setPreferences(preferencesQuery.data.data);
+    if (preferencesQuery.data?.data) {
+      setPreferences(preferencesQuery.data.data);
+      applyDisplayPreferences(preferencesQuery.data.data, true);
+    }
   }, [preferencesQuery.data?.data]);
+
+  // Revert unsaved live preview only when the user leaves Settings without saving.
+  useEffect(() => {
+    return () => {
+      if (savedPreferencesRef.current) {
+        applyDisplayPreferences(savedPreferencesRef.current, false);
+      }
+    };
+  }, []);
 
   const categoryOptions = useMemo(() => [
     { key: "orderUpdates" as const, label: "orderNotifications" as const },
@@ -94,7 +121,13 @@ export function SettingsPage({
   ], []);
 
   function updatePreference<Key extends keyof UserPreferences>(key: Key, value: UserPreferences[Key]) {
-    setPreferences((current) => ({ ...current, [key]: value }));
+    setPreferences((current) => {
+      const next = { ...current, [key]: value };
+      if (key === "fontSize" || key === "fontFamily" || key === "theme") {
+        applyDisplayPreferences(next, false);
+      }
+      return next;
+    });
   }
 
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
@@ -108,6 +141,7 @@ export function SettingsPage({
         body: JSON.stringify(preferences),
       });
       setPreferences(response.data);
+      applyDisplayPreferences(response.data, true);
       await refreshUser();
       onChangeLanguage(response.data.language === "AM" ? "am" : "en");
       setMessage(text("settingsSaved"));
@@ -224,6 +258,7 @@ export function SettingsPage({
 
   return (
     <div className="page-stack settings-page">
+      <AccountSectionTabs language={language} />
       <div className="page-heading-row">
         <div>
           <p className="page-eyebrow">{text("personalPreferences")}</p>
@@ -256,13 +291,59 @@ export function SettingsPage({
                 <option value="ETHIOPIAN">{text("ethiopianCalendar")}</option>
               </select>
             </label>
+            <label>
+              <span>{text("textAndFontSize")}</span>
+              <select value={preferences.fontSize} onChange={(event) => updatePreference("fontSize", event.target.value as FontSizePreference)}>
+                <option value="XS">{text("fontSizeXs")}</option>
+                <option value="SMALL">{text("fontSizeSmall")}</option>
+                <option value="MEDIUM">{text("fontSizeMedium")}</option>
+                <option value="LARGE">{text("fontSizeLarge")}</option>
+                <option value="EXTRA_LARGE">{text("fontSizeExtraLarge")}</option>
+                <option value="HUGE">{text("fontSizeHuge")}</option>
+              </select>
+            </label>
+            <label>
+              <span>{text("fontFamily")}</span>
+              <select value={preferences.fontFamily} onChange={(event) => updatePreference("fontFamily", event.target.value as FontFamilyPreference)}>
+                <option value="INTER">{text("fontFamilyInter")}</option>
+                <option value="PLUS_JAKARTA">{text("fontFamilyPlusJakarta")}</option>
+                <option value="IBM_PLEX">{text("fontFamilyIbmPlex")}</option>
+                <option value="ROBOTO">{text("fontFamilyRoboto")}</option>
+                <option value="SYSTEM">{text("fontFamilySystem")}</option>
+                <option value="SERIF">{text("fontFamilySerif")}</option>
+                <option value="MONO">{text("fontFamilyMono")}</option>
+              </select>
+            </label>
+            <label>
+              <span>{text("themeOption")}</span>
+              <select value={preferences.theme} onChange={(event) => updatePreference("theme", event.target.value as ThemePreference)}>
+                <option value="LIGHT">{text("themeLight")}</option>
+                <option value="WARM">{text("themeWarm")}</option>
+                <option value="SLATE">{text("themeSlate")}</option>
+                <option value="FOREST">{text("themeForest")}</option>
+                <option value="DARK">{text("themeDark")}</option>
+                <option value="HIGH_CONTRAST">{text("themeHighContrast")}</option>
+              </select>
+            </label>
+          </div>
+          <div className="settings-display-preview" aria-live="polite">
+            <div className="settings-display-preview-header">
+              <span className="settings-preview-label"><Palette size={15} aria-hidden="true" /> {text("displayPreviewTitle")}</span>
+              <span className="status-badge status-design_approved">{text("statusDesignApproved")}</span>
+            </div>
+            <p>{text("displayPreviewBody")}</p>
+            <small>{formatDateForUser(new Date(), language, preferences.calendarMode, "fullDate")}</small>
           </div>
         </section>
 
         <section className="content-card settings-section">
           <div className="settings-section-heading">
             <span className="settings-section-icon"><Bell size={19} /></span>
-            <div><h3>{text("notificationSettings")}</h3><p>{text("inAppInboxAlwaysOn")}</p></div>
+            <div>
+              <h3>{text("notificationSettings")}</h3>
+              <p>{text("inAppInboxAlwaysOn")}</p>
+              <small>{text("criticalAlertsAlwaysOnNote")}</small>
+            </div>
           </div>
           <div className="settings-toggle-list">
             {categoryOptions.map((option) => (

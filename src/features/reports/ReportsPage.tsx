@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
@@ -20,6 +20,42 @@ interface OperationsReport {
     status: string;
     count: number;
   }>;
+  revisions?: {
+    orderCount: number;
+    designRevisions: number;
+    sampleRevisions: number;
+  };
+  outputByFloor?: Array<{
+    floorScope: string;
+    goodQuantity: string;
+    scrapQuantity: string;
+  }>;
+  stockSummary?: Array<{
+    locationName: string;
+    floorScope: string;
+    itemCount: number;
+    totalOnHand: string;
+    lowStockCount: number;
+  }>;
+  phaseTurnaroundHours?: {
+    designAvgHours: number;
+    sampleAvgHours: number;
+    productionAvgHours: number;
+    totalCycleAvgHours: number;
+  };
+  damageSummary?: Array<{
+    status: string;
+    count: number;
+    totalQuantity: string;
+  }>;
+  materialVariance?: Array<{
+    orderNumber: string;
+    itemName: string;
+    unit: string;
+    plannedQuantity: string;
+    actualUsedQuantity: string;
+    varianceQuantity: string;
+  }>;
 }
 
 interface FinancialReport {
@@ -29,6 +65,14 @@ interface FinancialReport {
   paymentsReceived: { count: number; amount: string };
   paymentReversals: { count: number; amount: string };
   netPayments: string;
+  salesByCategory?: Array<{ category: string; orderCount: number; totalAmount: string }>;
+  salesByClient?: Array<{ clientId: string; clientName: string; orderCount: number; totalAmount: string }>;
+  agedReceivables?: {
+    current: string;
+    days31To60: string;
+    days61To90: string;
+    over90: string;
+  };
 }
 
 interface ReportResponse<T> {
@@ -134,6 +178,68 @@ export function ReportsPage({ language }: { language: Language }) {
         String(row.count),
       ]),
     ];
+    if (operations.outputByFloor?.length) {
+      rows.push(
+        [],
+        [text("productionOutputSummary")],
+        [text("reportFloor"), text("goodOutputTotal"), text("scrapOutputTotal")],
+        ...operations.outputByFloor.map((row) => [
+          displayLabel(row.floorScope),
+          row.goodQuantity,
+          row.scrapQuantity,
+        ]),
+      );
+    }
+    if (operations.stockSummary?.length) {
+      rows.push(
+        [],
+        [text("stockValuationByLocation")],
+        [text("location"), text("reportFloor"), text("reportCount"), text("stockOnHand"), text("lowStock")],
+        ...operations.stockSummary.map((row) => [
+          row.locationName,
+          displayLabel(row.floorScope),
+          String(row.itemCount),
+          row.totalOnHand,
+          String(row.lowStockCount),
+        ]),
+      );
+    }
+    if (operations.phaseTurnaroundHours) {
+      rows.push(
+        [],
+        [text("phaseTurnaroundTitle")],
+        [text("designTurnaround"), operations.phaseTurnaroundHours.designAvgHours.toFixed(1)],
+        [text("sampleTurnaround"), operations.phaseTurnaroundHours.sampleAvgHours.toFixed(1)],
+        [text("productionTurnaround"), operations.phaseTurnaroundHours.productionAvgHours.toFixed(1)],
+        [text("totalCycleTurnaround"), operations.phaseTurnaroundHours.totalCycleAvgHours.toFixed(1)],
+      );
+    }
+    if (operations.damageSummary?.length) {
+      rows.push(
+        [],
+        [text("damageSummaryTitle")],
+        [text("status"), text("reportCount"), text("quantity")],
+        ...operations.damageSummary.map((row) => [
+          displayLabel(row.status),
+          String(row.count),
+          row.totalQuantity,
+        ]),
+      );
+    }
+    if (operations.materialVariance?.length) {
+      rows.push(
+        [],
+        [text("materialVarianceTitle")],
+        [text("orderNumber"), text("material"), text("plannedQty"), text("actualUsedQty"), text("varianceQty")],
+        ...operations.materialVariance.map((row) => [
+          row.orderNumber,
+          row.itemName,
+          `${row.plannedQuantity} ${row.unit}`,
+          `${row.actualUsedQuantity} ${row.unit}`,
+          `${row.varianceQuantity} ${row.unit}`,
+        ]),
+      );
+    }
     if (financial) {
       rows.push(
         [],
@@ -159,6 +265,40 @@ export function ReportsPage({ language }: { language: Language }) {
         [text("paymentReversals"), String(financial.paymentReversals.count), financial.paymentReversals.amount],
         [text("netPayments"), "", financial.netPayments],
       );
+      if (financial.salesByCategory?.length) {
+        rows.push(
+          [],
+          [text("salesByCategory")],
+          [text("reportCategory"), text("reportCount"), text("reportAmount")],
+          ...financial.salesByCategory.map((row) => [
+            displayLabel(row.category),
+            String(row.orderCount),
+            row.totalAmount,
+          ]),
+        );
+      }
+      if (financial.salesByClient?.length) {
+        rows.push(
+          [],
+          [text("salesByClient")],
+          [text("client"), text("reportCount"), text("reportAmount")],
+          ...financial.salesByClient.map((row) => [
+            row.clientName,
+            String(row.orderCount),
+            row.totalAmount,
+          ]),
+        );
+      }
+      if (financial.agedReceivables) {
+        rows.push(
+          [],
+          [text("agedReceivables")],
+          [text("agingCurrent"), financial.agedReceivables.current],
+          [text("aging31To60"), financial.agedReceivables.days31To60],
+          [text("aging61To90"), financial.agedReceivables.days61To90],
+          [text("agingOver90"), financial.agedReceivables.over90],
+        );
+      }
     }
     const csv = rows
       .map((row) => row.map((value) => `"${value.replace(/"/g, '""')}"`).join(","))
@@ -168,6 +308,19 @@ export function ReportsPage({ language }: { language: Language }) {
     const link = document.createElement("a");
     link.href = url;
     link.download = `taza-report-${period.from}-to-${period.to}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  async function downloadExcel() {
+    const query = new URLSearchParams({ from: period.from, to: period.to }).toString();
+    const blob = await apiClient.requestBlob(`/reports/export.xlsx?${query}`);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `taza-report-${period.from}-to-${period.to}.xlsx`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -218,6 +371,24 @@ export function ReportsPage({ language }: { language: Language }) {
           <Download size={15} aria-hidden="true" />
           {text("exportCsv")}
         </button>
+        <button
+          className="secondary-button report-export-button"
+          type="button"
+          disabled={!operations || operationsQuery.isPending}
+          onClick={() => void downloadExcel()}
+        >
+          <Download size={15} aria-hidden="true" />
+          {text("exportExcel")}
+        </button>
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={!operations}
+          onClick={() => window.print()}
+        >
+          <Printer size={15} aria-hidden="true" />
+          {text("printReportPdf")}
+        </button>
       </form>
 
       {dateError && <p className="report-error" role="alert">{text("invalidReportDates")}</p>}
@@ -242,7 +413,43 @@ export function ReportsPage({ language }: { language: Language }) {
               <span>{text("totalTickets")}</span>
               <strong>{numberFormatter.format(ticketCount)}</strong>
             </article>
+            {operations.revisions && (
+              <>
+                <article className="report-summary-card">
+                  <span>{text("designRevisions")}</span>
+                  <strong>{numberFormatter.format(operations.revisions.designRevisions)}</strong>
+                </article>
+                <article className="report-summary-card">
+                  <span>{text("sampleRevisions")}</span>
+                  <strong>{numberFormatter.format(operations.revisions.sampleRevisions)}</strong>
+                </article>
+              </>
+            )}
           </section>
+
+          {operations.phaseTurnaroundHours && (
+            <section className="report-section">
+              <h3>{text("phaseTurnaroundTitle")}</h3>
+              <div className="report-summary-grid">
+                <ReportSummary
+                  label={text("designTurnaround")}
+                  value={`${operations.phaseTurnaroundHours.designAvgHours.toFixed(1)} h`}
+                />
+                <ReportSummary
+                  label={text("sampleTurnaround")}
+                  value={`${operations.phaseTurnaroundHours.sampleAvgHours.toFixed(1)} h`}
+                />
+                <ReportSummary
+                  label={text("productionTurnaround")}
+                  value={`${operations.phaseTurnaroundHours.productionAvgHours.toFixed(1)} h`}
+                />
+                <ReportSummary
+                  label={text("totalCycleTurnaround")}
+                  value={`${operations.phaseTurnaroundHours.totalCycleAvgHours.toFixed(1)} h`}
+                />
+              </div>
+            </section>
+          )}
 
           <section className="report-section">
             <h3>{text("operationalReport")}</h3>
@@ -266,16 +473,74 @@ export function ReportsPage({ language }: { language: Language }) {
                 emptyLabel={text("noReportData")}
               />
             </div>
-            <ReportTable
-              title={text("productionByFloor")}
-              headers={[text("reportFloor"), text("status"), text("reportCount")]}
-              rows={operations.productionByFloorAndStatus.map((row) => [
-                displayLabel(row.floorScope),
-                displayLabel(row.status),
-                numberFormatter.format(row.count),
-              ])}
-              emptyLabel={text("noReportData")}
-            />
+            <div className="report-tables">
+              <ReportTable
+                title={text("productionByFloor")}
+                headers={[text("reportFloor"), text("status"), text("reportCount")]}
+                rows={operations.productionByFloorAndStatus.map((row) => [
+                  displayLabel(row.floorScope),
+                  displayLabel(row.status),
+                  numberFormatter.format(row.count),
+                ])}
+                emptyLabel={text("noReportData")}
+              />
+              {operations.outputByFloor && (
+                <ReportTable
+                  title={text("productionOutputSummary")}
+                  headers={[text("reportFloor"), text("goodOutputTotal"), text("scrapOutputTotal")]}
+                  rows={operations.outputByFloor.map((row) => [
+                    displayLabel(row.floorScope),
+                    row.goodQuantity,
+                    row.scrapQuantity,
+                  ])}
+                  emptyLabel={text("noReportData")}
+                />
+              )}
+            </div>
+            {operations.stockSummary && (
+              <ReportTable
+                title={text("stockValuationByLocation")}
+                headers={[text("location"), text("reportFloor"), text("reportCount"), text("stockOnHand"), text("lowStock")]}
+                rows={operations.stockSummary.map((row) => [
+                  row.locationName,
+                  displayLabel(row.floorScope),
+                  numberFormatter.format(row.itemCount),
+                  row.totalOnHand,
+                  numberFormatter.format(row.lowStockCount),
+                ])}
+                emptyLabel={text("noReportData")}
+              />
+            )}
+            {(operations.damageSummary || operations.materialVariance) && (
+              <div className="report-tables">
+                {operations.damageSummary && (
+                  <ReportTable
+                    title={text("damageSummaryTitle")}
+                    headers={[text("status"), text("reportCount"), text("quantity")]}
+                    rows={operations.damageSummary.map((row) => [
+                      displayLabel(row.status),
+                      numberFormatter.format(row.count),
+                      row.totalQuantity,
+                    ])}
+                    emptyLabel={text("noReportData")}
+                  />
+                )}
+                {operations.materialVariance && (
+                  <ReportTable
+                    title={text("materialVarianceTitle")}
+                    headers={[text("orderNumber"), text("material"), text("plannedQty"), text("actualUsedQty"), text("varianceQty")]}
+                    rows={operations.materialVariance.map((row) => [
+                      row.orderNumber,
+                      row.itemName,
+                      `${row.plannedQuantity} ${row.unit}`,
+                      `${row.actualUsedQuantity} ${row.unit}`,
+                      `${row.varianceQuantity} ${row.unit}`,
+                    ])}
+                    emptyLabel={text("noReportData")}
+                  />
+                )}
+              </div>
+            )}
           </section>
 
           {canReadFinancial && (
@@ -298,6 +563,14 @@ export function ReportsPage({ language }: { language: Language }) {
                     <ReportSummary label={text("paymentReversals")} value={currencyFormatter.format(Number(financial.paymentReversals.amount))} />
                     <ReportSummary label={text("netPayments")} value={currencyFormatter.format(Number(financial.netPayments))} />
                   </div>
+                  {financial.agedReceivables && (
+                    <div className="report-summary-grid report-financial-summary">
+                      <ReportSummary label={text("agingCurrent")} value={currencyFormatter.format(Number(financial.agedReceivables.current))} />
+                      <ReportSummary label={text("aging31To60")} value={currencyFormatter.format(Number(financial.agedReceivables.days31To60))} />
+                      <ReportSummary label={text("aging61To90")} value={currencyFormatter.format(Number(financial.agedReceivables.days61To90))} />
+                      <ReportSummary label={text("agingOver90")} value={currencyFormatter.format(Number(financial.agedReceivables.over90))} />
+                    </div>
+                  )}
                   <div className="report-tables">
                     <ReportTable
                       title={text("invoicesIssued")}
@@ -319,6 +592,32 @@ export function ReportsPage({ language }: { language: Language }) {
                       ])}
                       emptyLabel={text("noReportData")}
                     />
+                  </div>
+                  <div className="report-tables">
+                    {financial.salesByCategory && (
+                      <ReportTable
+                        title={text("salesByCategory")}
+                        headers={[text("reportCategory"), text("reportCount"), text("reportAmount")]}
+                        rows={financial.salesByCategory.map((row) => [
+                          displayLabel(row.category),
+                          numberFormatter.format(row.orderCount),
+                          currencyFormatter.format(Number(row.totalAmount)),
+                        ])}
+                        emptyLabel={text("noReportData")}
+                      />
+                    )}
+                    {financial.salesByClient && (
+                      <ReportTable
+                        title={text("salesByClient")}
+                        headers={[text("client"), text("reportCount"), text("reportAmount")]}
+                        rows={financial.salesByClient.map((row) => [
+                          row.clientName,
+                          numberFormatter.format(row.orderCount),
+                          currencyFormatter.format(Number(row.totalAmount)),
+                        ])}
+                        emptyLabel={text("noReportData")}
+                      />
+                    )}
                   </div>
                 </>
               )}

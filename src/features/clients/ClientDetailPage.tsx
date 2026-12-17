@@ -13,9 +13,14 @@ interface ClientDetail {
   id: string;
   name: string;
   type: ClientType;
+  contactPerson?: string | null;
   phone: string | null;
+  whatsappHandle?: string | null;
+  telegramHandle?: string | null;
   email: string | null;
+  address?: string | null;
   tin: string | null;
+  notes?: string | null;
   creditLimit?: string;
   createdAt: string;
   updatedAt: string;
@@ -32,10 +37,40 @@ interface ClientDetail {
 interface ClientEditForm {
   name: string;
   type: ClientType;
+  contactPerson: string;
   phone: string;
+  whatsappHandle: string;
+  telegramHandle: string;
   email: string;
+  address: string;
   tin: string;
+  notes: string;
   creditLimit: string;
+}
+
+interface ClientStatement {
+  clientId: string;
+  creditLimit: string;
+  summary: {
+    totalOrdered: string;
+    totalInvoiced: string;
+    totalSettled: string;
+    pendingCheques: string;
+    outstandingBalance: string;
+  };
+  invoices: Array<{
+    id: string;
+    invoiceNumber: string;
+    orderId: string;
+    orderNumber: string;
+    kind: "DEPOSIT" | "FINAL";
+    amount: string;
+    settledAmount: string;
+    pendingChequeAmount: string;
+    balanceDue: string;
+    dueAt: string | null;
+    createdAt: string;
+  }>;
 }
 
 const clientTypes: ClientType[] = ["INDIVIDUAL", "COMPANY", "GOVERNMENT", "NGO"];
@@ -62,12 +97,19 @@ export function ClientDetailPage({ language }: { language: Language }) {
   const canUpdate = user?.permissions.includes("clients:update") ?? false;
   const canSetCredit = user?.permissions.includes("clients:credit_limit:write") ?? false;
   const canReadFinancial = user?.permissions.includes("clients:read:financial") ?? false;
+  const canReadStatement = canReadFinancial && (user?.permissions.includes("orders:read:financial") ?? false);
 
   // Load the current profile and its linked order history from the API.
   const clientQuery = useQuery({
     queryKey: ["client", id],
     queryFn: () => apiClient.request<{ data: ClientDetail }>(`/clients/${encodeURIComponent(id)}`),
     enabled: Boolean(id),
+  });
+
+  const statementQuery = useQuery({
+    queryKey: ["client-statement", id],
+    queryFn: () => apiClient.request<{ data: ClientStatement }>(`/clients/${encodeURIComponent(id)}/statement`),
+    enabled: Boolean(id) && canReadStatement,
   });
 
   // Persist profile changes through the protected client-update endpoint.
@@ -77,10 +119,15 @@ export function ClientDetailPage({ language }: { language: Language }) {
       body: JSON.stringify({
         name: body.name.trim(),
         type: body.type,
+        contactPerson: body.contactPerson.trim() || null,
         phone: body.phone.trim() || null,
+        whatsappHandle: body.whatsappHandle.trim() || null,
+        telegramHandle: body.telegramHandle.trim() || null,
         email: body.email.trim() || null,
+        address: body.address.trim() || null,
         tin: body.tin.trim() || null,
-        ...(canSetCredit ? { creditLimit: body.creditLimit } : {}),
+        notes: body.notes.trim() || null,
+        ...(canSetCredit ? { creditLimit: body.creditLimit.trim() || "0.00" } : {}),
       }),
     }),
     onSuccess: async () => {
@@ -121,9 +168,14 @@ export function ClientDetailPage({ language }: { language: Language }) {
     setEditForm({
       name: client.name,
       type: client.type,
+      contactPerson: client.contactPerson ?? "",
       phone: client.phone ?? "",
+      whatsappHandle: client.whatsappHandle ?? "",
+      telegramHandle: client.telegramHandle ?? "",
       email: client.email ?? "",
+      address: client.address ?? "",
       tin: client.tin ?? "",
+      notes: client.notes ?? "",
       creditLimit: client.creditLimit ?? "0.00",
     });
     updateMutation.reset();
@@ -175,21 +227,41 @@ export function ClientDetailPage({ language }: { language: Language }) {
                 </select>
               </label>
               <label>
+                <span>{text("contactPerson")}</span>
+                <input maxLength={160} value={editForm.contactPerson} onChange={(event) => setEditForm({ ...editForm, contactPerson: event.target.value })} />
+              </label>
+              <label>
                 <span>{text("phone")}</span>
                 <input autoComplete="tel" maxLength={32} value={editForm.phone} onChange={(event) => setEditForm({ ...editForm, phone: event.target.value })} />
+              </label>
+              <label>
+                <span>{text("whatsappHandle")}</span>
+                <input maxLength={80} value={editForm.whatsappHandle} onChange={(event) => setEditForm({ ...editForm, whatsappHandle: event.target.value })} />
+              </label>
+              <label>
+                <span>{text("telegramHandle")}</span>
+                <input maxLength={80} value={editForm.telegramHandle} onChange={(event) => setEditForm({ ...editForm, telegramHandle: event.target.value })} />
               </label>
               <label>
                 <span>{text("email")}</span>
                 <input type="email" maxLength={254} autoComplete="email" value={editForm.email} onChange={(event) => setEditForm({ ...editForm, email: event.target.value })} />
               </label>
               <label>
+                <span>{text("address")}</span>
+                <input maxLength={300} value={editForm.address} onChange={(event) => setEditForm({ ...editForm, address: event.target.value })} />
+              </label>
+              <label>
                 <span>{text("tin")}</span>
                 <input maxLength={40} value={editForm.tin} onChange={(event) => setEditForm({ ...editForm, tin: event.target.value })} />
+              </label>
+              <label>
+                <span>{text("notes")}</span>
+                <input maxLength={1000} value={editForm.notes} onChange={(event) => setEditForm({ ...editForm, notes: event.target.value })} />
               </label>
               {canSetCredit && (
                 <label>
                   <span>{text("creditLimit")}</span>
-                  <input type="number" min="0" step="0.01" value={editForm.creditLimit} onChange={(event) => setEditForm({ ...editForm, creditLimit: event.target.value })} />
+                  <input required type="number" min="0" step="0.01" value={editForm.creditLimit} onChange={(event) => setEditForm({ ...editForm, creditLimit: event.target.value })} />
                 </label>
               )}
             </div>
@@ -207,9 +279,14 @@ export function ClientDetailPage({ language }: { language: Language }) {
       <section className="content-card">
         <div className="card-heading"><h3>{text("contact")}</h3></div>
         <dl className="contact-grid">
+          <div><dt>{text("contactPerson")}</dt><dd>{client.contactPerson ?? "—"}</dd></div>
           <div><dt>{text("phone")}</dt><dd>{client.phone ?? "—"}</dd></div>
+          <div><dt>{text("whatsappHandle")}</dt><dd>{client.whatsappHandle ?? "—"}</dd></div>
+          <div><dt>{text("telegramHandle")}</dt><dd>{client.telegramHandle ?? "—"}</dd></div>
           <div><dt>{text("email")}</dt><dd>{client.email ?? "—"}</dd></div>
+          <div><dt>{text("address")}</dt><dd>{client.address ?? "—"}</dd></div>
           <div><dt>{text("tin")}</dt><dd>{client.tin ?? "—"}</dd></div>
+          <div><dt>{text("notes")}</dt><dd>{client.notes ?? "—"}</dd></div>
           {canReadFinancial && (
             <div><dt>{text("creditLimit")}</dt><dd>{client.creditLimit ?? "0.00"} ETB</dd></div>
           )}
@@ -239,6 +316,86 @@ export function ClientDetailPage({ language }: { language: Language }) {
           </div>
         ) : <p className="state-message">{text("noClientOrders")}</p>}
       </section>
+
+      {canReadStatement && (
+        <section className="content-card">
+          <div className="card-heading">
+            <div>
+              <h3>{text("clientStatement")}</h3>
+              <p>{text("clientStatementHelp")}</p>
+            </div>
+          </div>
+          {statementQuery.isPending ? (
+            <p className="state-message">{text("loading")}</p>
+          ) : statementQuery.error ? (
+            <div className="state-message state-error" role="alert">
+              <p>{statementQuery.error instanceof ApiError ? statementQuery.error.message : text("loadFailed")}</p>
+              <button className="secondary-button" type="button" onClick={() => void statementQuery.refetch()}>
+                {text("retry")}
+              </button>
+            </div>
+          ) : statementQuery.data?.data ? (
+            <>
+              <div className="statement-kpis">
+                <div className="statement-kpi-item">
+                  <span>{text("totalOrdered")}</span>
+                  <strong>{statementQuery.data.data.summary.totalOrdered} ETB</strong>
+                </div>
+                <div className="statement-kpi-item">
+                  <span>{text("totalInvoiced")}</span>
+                  <strong>{statementQuery.data.data.summary.totalInvoiced} ETB</strong>
+                </div>
+                <div className="statement-kpi-item">
+                  <span>{text("totalSettled")}</span>
+                  <strong>{statementQuery.data.data.summary.totalSettled} ETB</strong>
+                </div>
+                <div className="statement-kpi-item">
+                  <span>{text("pendingCheques")}</span>
+                  <strong>{statementQuery.data.data.summary.pendingCheques} ETB</strong>
+                </div>
+                <div className="statement-kpi-item">
+                  <span>{text("outstandingBalance")}</span>
+                  <strong>{statementQuery.data.data.summary.outstandingBalance} ETB</strong>
+                </div>
+              </div>
+              {statementQuery.data.data.invoices.length ? (
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{text("invoiceNumber")}</th>
+                        <th>{text("orderNumber")}</th>
+                        <th>{text("invoiceKind")}</th>
+                        <th>{text("total")}</th>
+                        <th>{text("totalSettled")}</th>
+                        <th>{text("balanceDue")}</th>
+                        <th>{text("issuedAt")}</th>
+                        <th>{text("dueAt")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {statementQuery.data.data.invoices.map((invoice) => (
+                        <tr key={invoice.id}>
+                          <td>{invoice.invoiceNumber}</td>
+                          <td><Link className="table-primary-link" to={`/orders/${invoice.orderId}`}>{invoice.orderNumber}</Link></td>
+                          <td>{invoice.kind}</td>
+                          <td>{invoice.amount} ETB</td>
+                          <td>{invoice.settledAmount} ETB</td>
+                          <td>{invoice.balanceDue} ETB</td>
+                          <td>{formatDateForUser(invoice.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN")}</td>
+                          <td>{invoice.dueAt ? formatDateForUser(invoice.dueAt, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="state-message">{text("noStatementEntries")}</p>
+              )}
+            </>
+          ) : null}
+        </section>
+      )}
     </div>
   );
 }

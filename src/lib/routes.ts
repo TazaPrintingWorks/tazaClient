@@ -83,13 +83,13 @@ export const workspaceRoutes: WorkspaceRoute[] = [
   {
     path: "/reports",
     titleKey: "reports",
-    descriptionKey: "moduleUnavailableText",
+    descriptionKey: "reportsDescription",
     permission: "reports:read",
   },
   {
     path: "/audit-log",
     titleKey: "auditLog",
-    descriptionKey: "moduleUnavailableText",
+    descriptionKey: "auditLogDescription",
     permission: "audit:read",
   },
   {

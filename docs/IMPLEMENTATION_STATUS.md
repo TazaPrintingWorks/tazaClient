@@ -350,3 +350,39 @@ The milestone source files are included in the accompanying project package. The
 - The date formatter was exercised in the available Intl runtime for Gregorian and Ethiopic calendar output.
 - Full dependency-backed typecheck, Vitest, Vite build, Prisma validation, and live integrations were not run in this container because npm dependencies could not be installed from the available cache/registry. Run the full command set in `README_Milestone_12.md` on the local development computer.
 - Apply the new migration using `npm run db:deploy`, generate Prisma Client, and seed the updated permission grants before testing. Telegram and browser push require optional server environment configuration.
+
+## Development milestone 14 — Display preferences, CRM/order completion, reminders, and PWA polish
+
+- Extended `UserPreference` with persisted `fontSize` (`SMALL`, `MEDIUM`, `LARGE`, `EXTRA_LARGE`), `fontFamily` (`INTER`, `SYSTEM`, `SERIF`, `MONO`), and `theme` (`LIGHT`, `SLATE`, `DARK`), backed by additive migration `20261223000000_display_preferences`.
+- Converted the header/sign-in `LanguageSwitch` into a dropdown list and added text/font size, font family, and theme controls to `Settings > Display Preferences` with live preview and theme/typography CSS scaling across the app.
+- Added server-side order search (`orderNumber`, client name, line description), category filter, and 25-row pagination on `GET /api/orders` and `OrdersPage`.
+- Added atomic order duplication to draft (`POST /api/orders/:id/duplicate`) with fresh `TZ-YYYY-NNNNN` numbering, timeline, audit entry, and role-scoped notifications.
+- Added permission-gated bilingual quotation print/PDF preview (`GET /api/orders/:id/quotation`, restricted to `orders:read:financial`) and read-only client financial statements (`GET /api/clients/:id/statement`, restricted to `clients:read:financial` and `orders:read:financial`).
+- Added deduplicated 72-hour stalled-approval and overdue-invoice reminder sweeps (`POST /api/notifications/reminders/run` and `npm run jobs:reminders`).
+- Added `manifest.webmanifest`, service worker registration, read-only offline caching for floor tickets and floor balances, and an offline workspace banner.
+- Fixed `/reports` and `/audit-log` route descriptions, `SignInPage` non-401 API error display, empty `creditLimit` validation edge cases, and duplicate error output in `ProductionTicketPage`.
+
+## Development milestone 15 — Expanded display options, Order Kanban/draft editing, suppliers, client materials, and analytics
+
+- Expanded `Settings > Display Preferences` with 6 text/font sizes (`XS`, `SMALL`, `MEDIUM`, `LARGE`, `EXTRA_LARGE`, `HUGE`), 7 font families (`INTER`, `PLUS_JAKARTA`, `IBM_PLEX`, `ROBOTO`, `SYSTEM`, `SERIF`, `MONO` with `Noto Sans Ethiopic` preserved), 6 workspace themes (`LIGHT`, `WARM`, `SLATE`, `FOREST`, `DARK`, `HIGH_CONTRAST`), and a live bilingual preview panel via additive migration `20261224000000_display_expansion_and_milestone_15`.
+- Fixed `SettingsPage` unmount cleanup so live previews revert only when leaving Settings without saving, and reset `OrderDetailPage` tab/modal state when navigating between linked orders.
+- Added List / Kanban Board toggle, client filter, and overdue-only filter to `OrdersPage` and `GET /api/orders`.
+- Added draft order editing (`PATCH /api/orders/:id` restricted to `PENDING_REVIEW` orders) and client-supplied material receipt logging (`GET/POST /api/orders/:id/client-materials`, strictly isolated from Taza inventory balances) on `OrderDetailPage`.
+- Added the `Supplier` directory (`POST /api/inventory/suppliers`), optional supplier selection on `POST /api/inventory/stock-in`, and supplier attribution in `InventoryPages` movement history.
+- Expanded `GET /api/reports/operations`, `GET /api/reports/financial`, and `ReportsPage` with revision counts, floor good/scrap output totals, store/floor stock summaries, sales by category, sales by client, aged receivables buckets (0–30, 31–60, 61–90, 90+ days), CSV export, and Print / Save PDF support.
+
+## Development milestone 16 — Material variance, cancellation settlement, turnaround analytics, and go-live CSV imports
+
+- Added additive schema migration `20261225000000_milestone_16_variance_cancellation` with `MATERIAL_RETURN` in `InventoryMovementType`, optional `ticketId` on `InventoryMovement`, `CancellationSettlementDecision` (`REFUND`, `RETAINED`), and `CancellationSettlement`.
+- Added post-production material usage adjustments (`POST /api/inventory/tickets/:ticketId/usage-adjustment` for `EXTRA_ISSUE` and bounded `RETURN`), planned-vs-actual ticket usage in `GET /api/production/tickets/:ticketId` (non-financial) and `ProductionTicketPage`, order-level usage summary in `GET /api/orders/:id` and `OrderDetailPage`, and ticket usage summaries in `GET /api/inventory/mass-tickets` / `InventoryPages`.
+- Added cancelled order financial settlement tracking (`CancellationSettlement`) in `GET /api/billing/overview` and `POST /api/billing/orders/:orderId/cancellation-settlement` (`BillingPage`), bounded by net collected settled payments and restricted to managers/accountants.
+- Extended `GET /api/reports/operations` and `ReportsPage` (plus CSV export) with `phaseTurnaroundHours` (`designAvgHours`, `sampleAvgHours`, `productionAvgHours`, `totalCycleAvgHours`), `damageSummary`, and `materialVariance`.
+- Added go-live bulk CSV import endpoints (`POST /api/clients/import` and `POST /api/inventory/import`) and CSV import forms on `ClientsPage` and `InventoryPages`.
+
+## Development milestone 17 — CRM completeness, shortage auto-allocation, early delivery closure, Excel export, and deployment readiness
+
+- Extended `Client` via additive migration `20261226000000_milestone_17_operational_completeness` with optional `contactPerson`, `whatsappHandle`, `telegramHandle`, `address`, and `notes`, exposed across `clients.routes.ts`, `ClientsPage`, and `ClientDetailPage`.
+- Added automatic oldest-deadline-first shortage allocation (`FR-MAT-04`) when `STOCK_IN` or bulk stock import replenishes items needed by `WAITING_MATERIALS` mass tickets, transitioning fully covered tickets to `QUEUED` and notifying managers and floor leads; added single-crossing `LOW_STOCK` and `OUT_OF_STOCK` notifications (`FR-INV-08`).
+- Added manager-only partial-delivery closure with justification (`POST /api/billing/orders/:orderId/close-with-reason`) and `DeliveryOrderCard` closure UI in `BillingPage`.
+- Built zero-dependency multi-worksheet OOXML workbook exporter (`server/src/lib/xlsxBuilder.ts`) and `GET /api/reports/export.xlsx` (omitting financial sheets unless `orders:read:financial` is granted), wired to **Export Excel (.xlsx)** on `ReportsPage`.
+- Added desktop top-bar quick order search (syncing `/orders?search=...`), top-bar Gregorian/Ethiopian calendar quick switch, non-mutable critical alert notice in `SettingsPage`, plus cPanel Passenger (`server/app.cjs`), VPS `server/Dockerfile`, expanded `server/.env.example`, and `server/DEPLOYMENT.md`.

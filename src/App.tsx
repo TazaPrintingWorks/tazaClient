@@ -30,6 +30,10 @@ import {
 } from "./features/pages/WorkspacePages";
 import { workspaceRoutes, type WorkspaceRoute } from "./lib/routes";
 import { translate, type Language } from "./lib/translations";
+import {
+  applyDisplayPreferences,
+  loadStoredDisplayPreferences,
+} from "./lib/displayPreferences";
 
 function SessionLoading({ language }: { language: Language }) {
   return (
@@ -141,10 +145,23 @@ export default function App() {
   const { user } = useSession();
 
   useEffect(() => {
+    applyDisplayPreferences(loadStoredDisplayPreferences(), false);
+  }, []);
+
+  useEffect(() => {
     if (user?.preferences?.language) {
       setLanguage(user.preferences.language === "AM" ? "am" : "en");
     }
-  }, [user?.preferences?.language]);
+    if (user?.preferences) {
+      applyDisplayPreferences(user.preferences, true);
+    }
+  }, [
+    user?.preferences,
+    user?.preferences?.language,
+    user?.preferences?.fontSize,
+    user?.preferences?.fontFamily,
+    user?.preferences?.theme,
+  ]);
 
   return (
     <div lang={language} className={language === "am" ? "app app-am" : "app"}>

@@ -11,6 +11,7 @@ import {
   type InventoryLocationData,
   type InventoryOverviewData,
   type InventoryRequestData,
+  type InventorySupplierData,
   type InventoryTransferData,
   type MassTicketData,
 } from "../../lib/api";
@@ -89,7 +90,15 @@ function InventoryPage({ language }: { language: Language }) {
         <section className="inventory-form-grid">
           <CreateItemForm language={language} onSuccess={invalidate} />
           <CreateLocationForm language={language} onSuccess={invalidate} />
-          <StockInForm language={language} items={overview.items} locations={overview.locations} onSuccess={invalidate} />
+          <CreateSupplierForm language={language} onSuccess={invalidate} />
+          <OpeningStockImportForm language={language} onSuccess={invalidate} />
+          <StockInForm
+            language={language}
+            items={overview.items}
+            locations={overview.locations}
+            suppliers={overview.suppliers ?? []}
+            onSuccess={invalidate}
+          />
           <FloorActionForm
             language={language}
             title={text("inventoryTransfers")}
@@ -334,20 +343,63 @@ function CreateLocationForm({ language, onSuccess }: { language: Language; onSuc
   );
 }
 
+function CreateSupplierForm({ language, onSuccess }: { language: Language; onSuccess: () => Promise<void> }) {
+  const text = useInventoryText(language);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [itemsNote, setItemsNote] = useState("");
+  const [error, setError] = useState("");
+  const mutation = useMutation({
+    mutationFn: () => apiClient.request("/inventory/suppliers", {
+      method: "POST",
+      body: JSON.stringify({
+        name: name.trim(),
+        phone: phone.trim() || undefined,
+        itemsNote: itemsNote.trim() || undefined,
+      }),
+    }),
+    onSuccess: async () => {
+      setName("");
+      setPhone("");
+      setItemsNote("");
+      setError("");
+      await onSuccess();
+    },
+    onError: (reason) => setError(getErrorMessage(reason, text("saveFailed"))),
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    mutation.mutate();
+  }
+  return (
+    <form className="content-card inventory-form" onSubmit={submit}>
+      <h3>{text("addSupplier")}</h3>
+      <label>{text("supplierName")}<input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>{text("phone")}<input maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
+      <label>{text("supplierItemsNote")}<input maxLength={500} value={itemsNote} onChange={(event) => setItemsNote(event.target.value)} /></label>
+      {error && <p className="inline-form-error" role="alert">{error}</p>}
+      <button className="primary-button" type="submit" disabled={mutation.isPending}>{mutation.isPending ? text("saving") : text("save")}</button>
+    </form>
+  );
+}
+
 function StockInForm({
   language,
   items,
   locations,
+  suppliers,
   onSuccess,
 }: {
   language: Language;
   items: InventoryItemData[];
   locations: InventoryLocationData[];
+  suppliers: InventorySupplierData[];
   onSuccess: () => Promise<void>;
 }) {
   const text = useInventoryText(language);
   const [itemId, setItemId] = useState(items[0]?.id ?? "");
   const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
+  const [supplierId, setSupplierId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -358,10 +410,17 @@ function StockInForm({
   const mutation = useMutation({
     mutationFn: () => apiClient.request("/inventory/stock-in", {
       method: "POST",
-      body: JSON.stringify({ itemId, locationId, quantity, notes: notes || undefined }),
+      body: JSON.stringify({
+        itemId,
+        locationId,
+        quantity,
+        ...(supplierId ? { supplierId } : {}),
+        notes: notes || undefined,
+      }),
     }),
     onSuccess: async () => {
       setQuantity("");
+      setSupplierId("");
       setNotes("");
       setError("");
       await onSuccess();
@@ -377,6 +436,15 @@ function StockInForm({
       <h3>{text("stockIn")}</h3>
       <InventorySelect label={text("material")} value={itemId} options={items.map((item) => ({ id: item.id, name: item.name }))} onChange={setItemId} />
       <InventorySelect label={text("location")} value={locationId} options={locations.map((location) => ({ id: location.id, name: location.name }))} onChange={setLocationId} />
+      <label>
+        {text("selectSupplierOptional")}
+        <select value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
+          <option value="">—</option>
+          {suppliers.map((supplier) => (
+            <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+          ))}
+        </select>
+      </label>
       <label>{text("quantity")}<input required inputMode="decimal" pattern="\\d+(\\.\\d{1,3})?" min="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
       <label>{text("notes")}<input maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
       {error && <p className="inline-form-error" role="alert">{error}</p>}
@@ -557,7 +625,10 @@ function MovementList({
                   <td>{formatDateForUser(movement.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</td>
                   <td>{movement.item.name}</td>
                   <td>{movement.location.name}</td>
-                  <td>{movement.type.replace(/_/g, " ")}</td>
+                  <td>
+                    {movement.type.replace(/_/g, " ")}
+                    {movement.supplier && <small className="table-subline">{movement.supplier.name}</small>}
+                  </td>
                   <td>{movement.quantity} {movement.item.unit}</td>
                   <td>{movement.actor.fullName}</td>
                 </tr>
@@ -745,6 +816,20 @@ function MassTicketCard({
         </div>
       )}
       {allIssued && <span className="inventory-success">{text("materialsIssued")}</span>}
+      {ticket.usageSummary && ticket.usageSummary.length > 0 && (
+        <div className="inventory-requirements-list">
+          <strong>{text("materialUsageTitle")}</strong>
+          {ticket.usageSummary.map((usage) => (
+            <div className="inventory-requirement-row" key={usage.itemId}>
+              <strong>{usage.itemName}</strong>
+              <span>{text("plannedQty")}: {usage.plannedQuantity} {usage.unit}</span>
+              <span>{text("actualUsedQty")}: {usage.actualUsedQuantity} {usage.unit}</span>
+              <span>{text("returnedQty")}: {usage.returnedQuantity} {usage.unit}</span>
+              <small>{text("varianceQty")}: {usage.varianceQuantity} {usage.unit}</small>
+            </div>
+          ))}
+        </div>
+      )}
     </article>
   );
 }
@@ -889,6 +974,81 @@ function FloorActionForm({
       {error && <p className="inline-form-error" role="alert">{error}</p>}
       <button className="primary-button" type="submit" disabled={mutation.isPending || !items.length || !locations.length || (isTransfer && locations.length < 2)}>
         {mutation.isPending ? text("saving") : text(labelKey)}
+      </button>
+    </form>
+  );
+}
+
+function OpeningStockImportForm({
+  language,
+  onSuccess,
+}: {
+  language: Language;
+  onSuccess: () => Promise<void>;
+}) {
+  const text = useInventoryText(language);
+  const [csvText, setCsvText] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const mutation = useMutation({
+    mutationFn: () => {
+      const lines = csvText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const dataLines = lines.length && /^(name|item)\s*,/i.test(lines[0]) ? lines.slice(1) : lines;
+      const rows = dataLines.map((line) => {
+        const [name = "", sku = "", unit = "", reorderLevel = "", locationName = "", quantity = ""] = line
+          .split(",")
+          .map((cell) => cell.trim());
+        return {
+          name,
+          ...(sku ? { sku } : {}),
+          unit,
+          ...(reorderLevel ? { reorderLevel } : {}),
+          locationName,
+          quantity,
+        };
+      });
+      return apiClient.request<{ data: { importedCount: number } }>("/inventory/import", {
+        method: "POST",
+        body: JSON.stringify({ rows }),
+      });
+    },
+    onSuccess: async (result) => {
+      setCsvText("");
+      setError("");
+      setNotice(`${text("importSuccess")}: ${result.data.importedCount}`);
+      await onSuccess();
+    },
+    onError: (failure) => setError(getErrorMessage(failure, text("saveFailed"))),
+  });
+
+  return (
+    <form
+      className="content-card inventory-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setNotice("");
+        mutation.mutate();
+      }}
+    >
+      <h3>{text("bulkImportCsv")}</h3>
+      <small>{text("importRowsHelpInventory")}</small>
+      <label>
+        <span>CSV</span>
+        <textarea
+          required
+          rows={4}
+          placeholder="Banner Vinyl,BNV-440,SQM,50,Main Warehouse,250.000"
+          value={csvText}
+          onChange={(event) => setCsvText(event.target.value)}
+        />
+      </label>
+      {error && <p className="inline-form-error" role="alert">{error}</p>}
+      {notice && <p className="inventory-success" role="status">{notice}</p>}
+      <button className="primary-button" type="submit" disabled={mutation.isPending || !csvText.trim()}>
+        {mutation.isPending ? text("saving") : text("importAction")}
       </button>
     </form>
   );

@@ -1,0 +1,21 @@
+{
+  "name": "Taza Operations",
+  "short_name": "Taza Ops",
+  "description": "Taza Printing & Advertising internal operations workspace",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/taza-mark.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/taza-mark.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

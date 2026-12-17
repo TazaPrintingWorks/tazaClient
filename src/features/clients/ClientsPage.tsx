@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Plus, Search, UserRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search, Upload, UserRound } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
@@ -12,9 +12,14 @@ interface ClientRecord {
   id: string;
   name: string;
   type: ClientType;
+  contactPerson?: string | null;
   phone: string | null;
+  whatsappHandle?: string | null;
+  telegramHandle?: string | null;
   email: string | null;
+  address?: string | null;
   tin: string | null;
+  notes?: string | null;
   creditLimit?: string;
   createdAt: string;
 }
@@ -50,11 +55,19 @@ export function ClientsPage({ language }: { language: Language }) {
   const [typeFilter, setTypeFilter] = useState<ClientType | "">("");
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [csvText, setCsvText] = useState("");
+  const [importNotice, setImportNotice] = useState("");
   const [name, setName] = useState("");
   const [type, setType] = useState<ClientType>("COMPANY");
+  const [contactPerson, setContactPerson] = useState("");
   const [phone, setPhone] = useState("");
+  const [whatsappHandle, setWhatsappHandle] = useState("");
+  const [telegramHandle, setTelegramHandle] = useState("");
   const [email, setEmail] = useState("");
+  const [address, setAddress] = useState("");
   const [tin, setTin] = useState("");
+  const [notes, setNotes] = useState("");
   const [creditLimit, setCreditLimit] = useState("0.00");
   const text = (key: Parameters<typeof translate>[1]) => translate(language, key);
   const canCreate = user?.permissions.includes("clients:create") ?? false;
@@ -76,9 +89,14 @@ export function ClientsPage({ language }: { language: Language }) {
     mutationFn: (body: {
       name: string;
       type: ClientType;
+      contactPerson?: string;
       phone?: string;
+      whatsappHandle?: string;
+      telegramHandle?: string;
       email?: string;
+      address?: string;
       tin?: string;
+      notes?: string;
       creditLimit?: string;
     }) => apiClient.request<{ data: ClientRecord }>("/clients", {
       method: "POST",
@@ -87,12 +105,51 @@ export function ClientsPage({ language }: { language: Language }) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["clients"] });
       setName("");
+      setContactPerson("");
       setPhone("");
+      setWhatsappHandle("");
+      setTelegramHandle("");
       setEmail("");
+      setAddress("");
       setTin("");
+      setNotes("");
       setCreditLimit("0.00");
       setPage(1);
       setFormOpen(false);
+    },
+  });
+
+  const importMutation = useMutation({
+    mutationFn: () => {
+      const lines = csvText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const dataLines = lines.length && /^name\s*,/i.test(lines[0]) ? lines.slice(1) : lines;
+      const rows = dataLines.map((line) => {
+        const [rowName = "", rowType = "COMPANY", rowPhone = "", rowEmail = "", rowTin = "", rowCredit = ""] = line
+          .split(",")
+          .map((cell) => cell.trim());
+        const normalizedType = rowType.toUpperCase() as ClientType;
+        return {
+          name: rowName,
+          type: clientTypes.includes(normalizedType) ? normalizedType : "COMPANY",
+          ...(rowPhone ? { phone: rowPhone } : {}),
+          ...(rowEmail ? { email: rowEmail } : {}),
+          ...(rowTin ? { tin: rowTin } : {}),
+          ...(canSetCredit && rowCredit ? { creditLimit: rowCredit } : {}),
+        };
+      });
+      return apiClient.request<{ data: { importedCount: number } }>("/clients/import", {
+        method: "POST",
+        body: JSON.stringify({ rows }),
+      });
+    },
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({ queryKey: ["clients"] });
+      setCsvText("");
+      setImportNotice(`${text("importSuccess")}: ${result.data.importedCount}`);
+      setPage(1);
     },
   });
 
@@ -109,10 +166,15 @@ export function ClientsPage({ language }: { language: Language }) {
     createMutation.mutate({
       name: name.trim(),
       type,
+      ...(contactPerson.trim() ? { contactPerson: contactPerson.trim() } : {}),
       ...(phone.trim() ? { phone: phone.trim() } : {}),
+      ...(whatsappHandle.trim() ? { whatsappHandle: whatsappHandle.trim() } : {}),
+      ...(telegramHandle.trim() ? { telegramHandle: telegramHandle.trim() } : {}),
       ...(email.trim() ? { email: email.trim() } : {}),
+      ...(address.trim() ? { address: address.trim() } : {}),
       ...(tin.trim() ? { tin: tin.trim() } : {}),
-      ...(canSetCredit ? { creditLimit } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...(canSetCredit ? { creditLimit: creditLimit.trim() || "0.00" } : {}),
     });
   }
 
@@ -137,16 +199,70 @@ export function ClientsPage({ language }: { language: Language }) {
           <p>{text("clientDirectoryDescription")}</p>
         </div>
         {canCreate && (
-          <button
-            className="primary-button"
-            type="button"
-            onClick={() => setFormOpen((open) => !open)}
-          >
-            <Plus size={17} aria-hidden="true" />
-            {text("newClient")}
-          </button>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => {
+                setImportNotice("");
+                setImportOpen((open) => !open);
+              }}
+            >
+              <Upload size={17} aria-hidden="true" />
+              {text("bulkImportCsv")}
+            </button>
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => setFormOpen((open) => !open)}
+            >
+              <Plus size={17} aria-hidden="true" />
+              {text("newClient")}
+            </button>
+          </div>
         )}
       </div>
+
+      {importOpen && canCreate && (
+        <section className="content-card" aria-labelledby="import-clients-title">
+          <div className="card-heading">
+            <div>
+              <h3 id="import-clients-title">{text("bulkImportCsv")}</h3>
+              <p>{text("importRowsHelpClients")}</p>
+            </div>
+          </div>
+          <form
+            className="data-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setImportNotice("");
+              importMutation.mutate();
+            }}
+          >
+            <label>
+              <span>CSV</span>
+              <textarea
+                required
+                rows={4}
+                placeholder="Abebe Trading,COMPANY,+251911223344,abebe@example.com,0011223344,5000.00"
+                value={csvText}
+                onChange={(event) => setCsvText(event.target.value)}
+              />
+            </label>
+            {importMutation.error && (
+              <p className="inline-error" role="alert">
+                {importMutation.error instanceof ApiError ? importMutation.error.message : text("saveFailed")}
+              </p>
+            )}
+            {importNotice && <p className="form-feedback success" role="status">{importNotice}</p>}
+            <div className="form-actions">
+              <button className="primary-button" type="submit" disabled={importMutation.isPending || !csvText.trim()}>
+                {importMutation.isPending ? text("saving") : text("importAction")}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
       {formOpen && (
         <section className="content-card" aria-labelledby="create-client-title">
@@ -171,21 +287,41 @@ export function ClientsPage({ language }: { language: Language }) {
                 </select>
               </label>
               <label>
+                <span>{text("contactPerson")}</span>
+                <input maxLength={160} value={contactPerson} onChange={(event) => setContactPerson(event.target.value)} />
+              </label>
+              <label>
                 <span>{text("phone")}</span>
                 <input autoComplete="tel" maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} />
+              </label>
+              <label>
+                <span>{text("whatsappHandle")}</span>
+                <input maxLength={80} value={whatsappHandle} onChange={(event) => setWhatsappHandle(event.target.value)} />
+              </label>
+              <label>
+                <span>{text("telegramHandle")}</span>
+                <input maxLength={80} value={telegramHandle} onChange={(event) => setTelegramHandle(event.target.value)} />
               </label>
               <label>
                 <span>{text("email")}</span>
                 <input type="email" maxLength={254} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
               </label>
               <label>
+                <span>{text("address")}</span>
+                <input maxLength={300} value={address} onChange={(event) => setAddress(event.target.value)} />
+              </label>
+              <label>
                 <span>{text("tin")}</span>
                 <input maxLength={40} value={tin} onChange={(event) => setTin(event.target.value)} />
+              </label>
+              <label>
+                <span>{text("notes")}</span>
+                <input maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} />
               </label>
               {canSetCredit && (
                 <label>
                   <span>{text("creditLimit")}</span>
-                  <input type="number" min="0" step="0.01" value={creditLimit} onChange={(event) => setCreditLimit(event.target.value)} />
+                  <input required type="number" min="0" step="0.01" value={creditLimit} onChange={(event) => setCreditLimit(event.target.value)} />
                 </label>
               )}
             </div>

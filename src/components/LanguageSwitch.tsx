@@ -1,4 +1,5 @@
-import type { Language } from "../lib/translations";
+import { Languages } from "lucide-react";
+import { translate, type Language } from "../lib/translations";
 
 export function LanguageSwitch({
   language,
@@ -8,23 +9,16 @@ export function LanguageSwitch({
   onChange: (language: Language) => void;
 }) {
   return (
-    <div className="language-switch" role="group" aria-label="Language">
-      <button
-        type="button"
-        className={language === "en" ? "selected" : ""}
-        aria-pressed={language === "en"}
-        onClick={() => onChange("en")}
+    <label className="language-dropdown" aria-label={translate(language, "preferredLanguage")}>
+      <Languages size={15} aria-hidden="true" />
+      <select
+        value={language}
+        aria-label={translate(language, "preferredLanguage")}
+        onChange={(event) => onChange(event.target.value as Language)}
       >
-        EN
-      </button>
-      <button
-        type="button"
-        className={language === "am" ? "selected" : ""}
-        aria-pressed={language === "am"}
-        onClick={() => onChange("am")}
-      >
-        አማ
-      </button>
-    </div>
+        <option value="en">English</option>
+        <option value="am">አማርኛ</option>
+      </select>
+    </label>
   );
 }

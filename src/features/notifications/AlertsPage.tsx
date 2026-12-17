@@ -1,5 +1,7 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, CheckCheck, Clock3 } from "lucide-react";
+import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, Check, CheckCheck, Clock3, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useSession } from "../../auth/SessionContext";
 import {
@@ -27,6 +29,21 @@ export function AlertsPage({ language }: { language: Language }) {
 
   const notifications = notificationsQuery.data?.data ?? [];
   const unreadCount = notificationsQuery.data?.unreadCount ?? 0;
+  const canRunReminders = user?.permissions.includes("audit:read") ?? false;
+  const [reminderNotice, setReminderNotice] = useState("");
+  const reminderMutation = useMutation({
+    mutationFn: () => apiClient.request<{
+      data: {
+        stalledApprovalNotificationsSent: number;
+        overdueInvoiceNotificationsSent: number;
+      };
+    }>("/notifications/reminders/run", { method: "POST" }),
+    onSuccess: async (result) => {
+      await refreshNotificationViews();
+      const total = result.data.stalledApprovalNotificationsSent + result.data.overdueInvoiceNotificationsSent;
+      setReminderNotice(`${text("remindersRunComplete")} (${total})`);
+    },
+  });
 
   /** Invalidates all notification views after a successful read-state change. */
   async function refreshNotificationViews() {
@@ -67,18 +84,33 @@ export function AlertsPage({ language }: { language: Language }) {
 
   return (
     <div className="page-stack alerts-page">
+      <AccountSectionTabs language={language} />
       <div className="page-heading-row">
         <div>
           <p className="page-eyebrow">{text("operations")}</p>
           <h2>{text("alerts")}</h2>
           <p>{text("alertsDescription")}</p>
         </div>
-        {unreadCount > 0 && (
-          <button className="secondary-button" type="button" onClick={() => void markAllAsRead()}>
-            <CheckCheck size={16} /> {text("markAllRead")}
-          </button>
-        )}
+        <div className="order-header-actions">
+          {canRunReminders && (
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={reminderMutation.isPending}
+              onClick={() => void reminderMutation.mutate()}
+            >
+              <RefreshCw size={15} /> {text("runReminders")}
+            </button>
+          )}
+          {unreadCount > 0 && (
+            <button className="secondary-button" type="button" onClick={() => void markAllAsRead()}>
+              <CheckCheck size={16} /> {text("markAllRead")}
+            </button>
+          )}
+        </div>
       </div>
+
+      {reminderNotice && <p className="form-feedback success" role="status">{reminderNotice}</p>}
 
       <section className="content-card alerts-summary" aria-live="polite">
         <div className="alerts-summary-icon"><Bell size={18} /></div>

@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   CheckCircle2,
   Clock3,
+  Copy,
   Download,
   FileImage,
   LockKeyhole,
   Link2,
+  Pencil,
+  Printer,
   UserRound,
   Workflow,
 } from "lucide-react";
@@ -80,6 +83,29 @@ interface OrderDetail {
   totalAmount?: string;
   paymentStatus?: string;
   paymentTerms?: string;
+  depositGate?: string;
+}
+
+interface ClientMaterialReceiptItem {
+  id: string;
+  itemName: string;
+  quantity: string;
+  unit: string;
+  conditionNotes: string | null;
+  receivedAt: string;
+  receivedBy: { id: string; fullName: string };
+}
+
+interface DraftLineEdit {
+  itemType: "PRINT" | "GARMENT";
+  description: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
+  subtotalAmount: string;
+  vatAmount: string;
+  withholdingTaxAmount: string;
+  specification: PrintSpecification | GarmentSpecification;
 }
 
 type OrderDetailTab = "workflow" | "design" | "approvals" | "lines" | "linked";
@@ -133,10 +159,21 @@ interface OrderTimelineEntry {
   createdAt: string;
 }
 
+interface MaterialSummaryEntry {
+  itemId: string;
+  itemName: string;
+  unit: string;
+  plannedQuantity: string;
+  actualUsedQuantity: string;
+  returnedQuantity: string;
+  varianceQuantity: string;
+}
+
 interface OrderDetailResponse {
   data: OrderDetail;
   workflow: OrderWorkflowSnapshot;
   timeline: OrderTimelineEntry[];
+  materialSummary?: MaterialSummaryEntry[];
 }
 
 interface WorkflowActionResponse {
@@ -154,6 +191,41 @@ interface OrderLinkResponse {
     linkType: string;
     createdAt: string;
   };
+}
+
+interface QuotationDetails {
+  id: string;
+  orderNumber: string;
+  category: string;
+  status: string;
+  paymentTerms: string;
+  depositGate: string;
+  deliveryDeadline: string | null;
+  createdAt: string;
+  client: {
+    id: string;
+    name: string;
+    type: string;
+    phone: string | null;
+    email: string | null;
+    tin: string | null;
+  };
+  lines: Array<{
+    id: string;
+    itemType: string;
+    description: string;
+    quantity: string;
+    unit: string;
+    specification: PrintSpecification | GarmentSpecification | null;
+    unitPrice: string;
+    subtotalAmount: string;
+    vatAmount: string;
+    withholdingTaxAmount: string;
+  }>;
+  subtotalSum: string;
+  vatSum: string;
+  withholdingSum: string;
+  totalAmount: string;
 }
 
 // This is the documented business lifecycle; ON_HOLD and CANCELLED are exceptional states.
@@ -323,9 +395,21 @@ function PrivateFileCard({
 
 export function OrderDetailPage({ language }: { language: Language }) {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
   const { user } = useSession();
   const queryClient = useQueryClient();
   const [selectedAction, setSelectedAction] = useState<OrderWorkflowAction | null>(null);
+  const [quotationOpen, setQuotationOpen] = useState(false);
+  const [editDraftOpen, setEditDraftOpen] = useState(false);
+  const [draftPaymentTerms, setDraftPaymentTerms] = useState<"FULL_UPFRONT" | "DEPOSIT" | "ON_DELIVERY" | "CREDIT">("FULL_UPFRONT");
+  const [draftDepositGate, setDraftDepositGate] = useState<"BEFORE_DESIGN" | "BEFORE_PRODUCTION">("BEFORE_PRODUCTION");
+  const [draftDeadline, setDraftDeadline] = useState("");
+  const [draftLines, setDraftLines] = useState<DraftLineEdit[]>([]);
+  const [draftMessage, setDraftMessage] = useState("");
+  const [clientMaterialName, setClientMaterialName] = useState("");
+  const [clientMaterialQty, setClientMaterialQty] = useState("");
+  const [clientMaterialUnit, setClientMaterialUnit] = useState("");
+  const [clientMaterialNotes, setClientMaterialNotes] = useState("");
   const [actionNotes, setActionNotes] = useState("");
   const [selectedDesignerId, setSelectedDesignerId] = useState("");
   const [selectedLinkedOrderId, setSelectedLinkedOrderId] = useState("");
@@ -338,6 +422,14 @@ export function OrderDetailPage({ language }: { language: Language }) {
   const [activeOrderTab, setActiveOrderTab] = useState<OrderDetailTab>("workflow");
   const orderTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const text = (key: TranslationKey) => translate(language, key);
+
+  useEffect(() => {
+    setSelectedAction(null);
+    setQuotationOpen(false);
+    setEditDraftOpen(false);
+    setDraftMessage("");
+    setActiveOrderTab("workflow");
+  }, [id]);
 
   // Fetch the canonical order detail, timeline, and server-computed workflow permissions together.
   const orderQuery = useQuery({
@@ -360,6 +452,75 @@ export function OrderDetailPage({ language }: { language: Language }) {
   });
 
   const canManageLinks = user?.permissions.includes("orders:workflow:manage") ?? false;
+  const canCreateOrders = user?.permissions.includes("orders:create") ?? false;
+  const canReadQuotation = order?.totalAmount !== undefined;
+  const quotationQuery = useQuery({
+    queryKey: ["order-quotation", id],
+    queryFn: () => apiClient.request<{ data: QuotationDetails }>(`/orders/${encodeURIComponent(id)}/quotation`),
+    enabled: Boolean(id) && quotationOpen && canReadQuotation,
+  });
+  const duplicateMutation = useMutation({
+    mutationFn: () => apiClient.request<{ data: { id: string } }>(`/orders/${encodeURIComponent(id)}/duplicate`, {
+      method: "POST",
+    }),
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({ queryKey: ["orders"] });
+      navigate(`/orders/${encodeURIComponent(result.data.id)}`);
+    },
+  });
+  const canReadClientMaterials =
+    (user?.permissions.includes("orders:read") ?? false) ||
+    (user?.permissions.includes("production:read") ?? false);
+  const canRecordClientMaterials =
+    (user?.permissions.includes("orders:workflow:manage") ?? false) ||
+    ((user?.role === "PRINT_LEAD" || user?.role === "GARMENT_LEAD") &&
+      (user?.permissions.includes("floor-inventory:read") ?? false));
+  const clientMaterialsQuery = useQuery({
+    queryKey: ["order-client-materials", id],
+    queryFn: () => apiClient.request<{ data: ClientMaterialReceiptItem[] }>(
+      `/orders/${encodeURIComponent(id)}/client-materials`,
+    ),
+    enabled: Boolean(id) && canReadClientMaterials,
+  });
+  const clientMaterialMutation = useMutation({
+    mutationFn: () => apiClient.request(`/orders/${encodeURIComponent(id)}/client-materials`, {
+      method: "POST",
+      body: JSON.stringify({
+        itemName: clientMaterialName.trim(),
+        quantity: clientMaterialQty.trim(),
+        unit: clientMaterialUnit.trim(),
+        ...(clientMaterialNotes.trim() ? { conditionNotes: clientMaterialNotes.trim() } : {}),
+      }),
+    }),
+    onSuccess: async () => {
+      setClientMaterialName("");
+      setClientMaterialQty("");
+      setClientMaterialUnit("");
+      setClientMaterialNotes("");
+      await queryClient.invalidateQueries({ queryKey: ["order-client-materials", id] });
+    },
+  });
+  const updateDraftMutation = useMutation({
+    mutationFn: () => apiClient.request(`/orders/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        category: order?.category,
+        paymentTerms: draftPaymentTerms,
+        depositGate: draftDepositGate,
+        deliveryDeadline: draftDeadline ? `${draftDeadline}T00:00:00.000Z` : null,
+        lines: draftLines,
+      }),
+    }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order", id] }),
+        queryClient.invalidateQueries({ queryKey: ["orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["order-quotation", id] }),
+      ]);
+      setEditDraftOpen(false);
+      setDraftMessage(text("draftUpdated"));
+    },
+  });
   const canLinkDepartmentOrders = order?.category === "PRINTING" || order?.category === "GARMENT";
   const linkCandidatesQuery = useQuery({
     queryKey: ["order-link-candidates", id],
@@ -579,11 +740,317 @@ export function OrderDetailPage({ language }: { language: Language }) {
             {text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}
           </p>
         </div>
-        <div className="order-owner-summary">
-          <UserRound size={15} />
-          <span>{order.designer?.fullName ?? text("designerNotAssigned")}</span>
+        <div className="order-header-actions">
+          {order.status === "PENDING_REVIEW" && canCreateOrders && canReadQuotation && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => {
+                setDraftPaymentTerms(
+                  (order.paymentTerms as "FULL_UPFRONT" | "DEPOSIT" | "ON_DELIVERY" | "CREDIT") ?? "FULL_UPFRONT",
+                );
+                setDraftDepositGate(
+                  (order.depositGate as "BEFORE_DESIGN" | "BEFORE_PRODUCTION") ?? "BEFORE_PRODUCTION",
+                );
+                setDraftDeadline(order.deliveryDeadline ? order.deliveryDeadline.slice(0, 10) : "");
+                setDraftLines(
+                  order.lines.map((line) => ({
+                    itemType: line.itemType === "GARMENT" ? "GARMENT" : "PRINT",
+                    description: line.description,
+                    quantity: line.quantity,
+                    unit: line.unit,
+                    unitPrice: line.unitPrice ?? "0.00",
+                    subtotalAmount: line.subtotalAmount ?? "0.00",
+                    vatAmount: line.vatAmount ?? "0.00",
+                    withholdingTaxAmount: line.withholdingTaxAmount ?? "0.00",
+                    specification: line.specification ?? (
+                      line.itemType === "GARMENT"
+                        ? { type: "GARMENT", sizeQuantities: { S: "0", M: "0", L: "0", XL: "0", "2XL": "0", "3XL": "0" } }
+                        : { type: "PRINT", width: "1", height: "1", dimensionUnit: "CM", substrate: "Vinyl" }
+                    ),
+                  })),
+                );
+                setDraftMessage("");
+                updateDraftMutation.reset();
+                setEditDraftOpen((open) => !open);
+              }}
+            >
+              <Pencil size={15} /> {text("editDraft")}
+            </button>
+          )}
+          {canReadQuotation && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => setQuotationOpen((open) => !open)}
+            >
+              <Printer size={15} /> {text("printQuotation")}
+            </button>
+          )}
+          {canCreateOrders && (
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={duplicateMutation.isPending}
+              onClick={() => void duplicateMutation.mutate()}
+            >
+              <Copy size={15} /> {duplicateMutation.isPending ? text("duplicatingOrder") : text("duplicateOrder")}
+            </button>
+          )}
+          <div className="order-owner-summary">
+            <UserRound size={15} />
+            <span>{order.designer?.fullName ?? text("designerNotAssigned")}</span>
+          </div>
         </div>
       </div>
+
+      {duplicateMutation.error && (
+        <p className="inline-error" role="alert">
+          {duplicateMutation.error instanceof ApiError ? duplicateMutation.error.message : text("saveFailed")}
+        </p>
+      )}
+      {draftMessage && <p className="form-feedback success" role="status">{draftMessage}</p>}
+
+      {editDraftOpen && order.status === "PENDING_REVIEW" && canCreateOrders && canReadQuotation && (
+        <section className="content-card">
+          <div className="card-heading">
+            <div>
+              <h3>{text("editDraft")}</h3>
+              <p>{text("manualTaxNote")}</p>
+            </div>
+          </div>
+          <form
+            className="page-stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              updateDraftMutation.mutate();
+            }}
+          >
+            <div className="form-grid">
+              <label>
+                <span>{text("paymentTerms")}</span>
+                <select
+                  value={draftPaymentTerms}
+                  onChange={(event) => setDraftPaymentTerms(event.target.value as typeof draftPaymentTerms)}
+                >
+                  <option value="FULL_UPFRONT">{text("fullUpfront")}</option>
+                  <option value="DEPOSIT">{text("deposit")}</option>
+                  <option value="ON_DELIVERY">{text("onDelivery")}</option>
+                  <option value="CREDIT">{text("credit")}</option>
+                </select>
+              </label>
+              <label>
+                <span>{text("depositGate")}</span>
+                <select
+                  value={draftDepositGate}
+                  onChange={(event) => setDraftDepositGate(event.target.value as typeof draftDepositGate)}
+                >
+                  <option value="BEFORE_DESIGN">{text("beforeDesign")}</option>
+                  <option value="BEFORE_PRODUCTION">{text("beforeProduction")}</option>
+                </select>
+              </label>
+              <label>
+                <span>{text("dueDate")}</span>
+                <input
+                  type="date"
+                  value={draftDeadline}
+                  onChange={(event) => setDraftDeadline(event.target.value)}
+                />
+              </label>
+            </div>
+            {draftLines.map((line, index) => (
+              <div className="line-item-editor" key={index}>
+                <div className="form-grid line-form-grid">
+                  <label className="line-description">
+                    <span>{text("description")}</span>
+                    <input
+                      required
+                      maxLength={500}
+                      value={line.description}
+                      onChange={(event) => setDraftLines((current) =>
+                        current.map((entry, idx) => idx === index ? { ...entry, description: event.target.value } : entry),
+                      )}
+                    />
+                  </label>
+                  <label>
+                    <span>{text("quantity")}</span>
+                    <input
+                      required
+                      type="number"
+                      min={line.itemType === "GARMENT" ? "1" : "0.001"}
+                      step={line.itemType === "GARMENT" ? "1" : "0.001"}
+                      readOnly={line.itemType === "GARMENT"}
+                      value={line.quantity}
+                      onChange={(event) => setDraftLines((current) =>
+                        current.map((entry, idx) => idx === index ? { ...entry, quantity: event.target.value } : entry),
+                      )}
+                    />
+                  </label>
+                  <label>
+                    <span>{text("unit")}</span>
+                    <input
+                      required
+                      maxLength={24}
+                      readOnly={line.itemType === "GARMENT"}
+                      value={line.unit}
+                      onChange={(event) => setDraftLines((current) =>
+                        current.map((entry, idx) => idx === index ? { ...entry, unit: event.target.value } : entry),
+                      )}
+                    />
+                  </label>
+                  <label>
+                    <span>{text("unitPrice")}</span>
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={line.unitPrice}
+                      onChange={(event) => setDraftLines((current) =>
+                        current.map((entry, idx) => idx === index ? { ...entry, unitPrice: event.target.value } : entry),
+                      )}
+                    />
+                  </label>
+                  <label>
+                    <span>{text("subtotal")}</span>
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={line.subtotalAmount}
+                      onChange={(event) => setDraftLines((current) =>
+                        current.map((entry, idx) => idx === index ? { ...entry, subtotalAmount: event.target.value } : entry),
+                      )}
+                    />
+                  </label>
+                  <label>
+                    <span>{text("vatAmount")}</span>
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={line.vatAmount}
+                      onChange={(event) => setDraftLines((current) =>
+                        current.map((entry, idx) => idx === index ? { ...entry, vatAmount: event.target.value } : entry),
+                      )}
+                    />
+                  </label>
+                  <label>
+                    <span>{text("withholdingAmount")}</span>
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={line.withholdingTaxAmount}
+                      onChange={(event) => setDraftLines((current) =>
+                        current.map((entry, idx) => idx === index ? { ...entry, withholdingTaxAmount: event.target.value } : entry),
+                      )}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+            {updateDraftMutation.error && (
+              <p className="inline-error" role="alert">
+                {updateDraftMutation.error instanceof ApiError ? updateDraftMutation.error.message : text("saveFailed")}
+              </p>
+            )}
+            <div className="form-actions">
+              <button className="secondary-button" type="button" onClick={() => setEditDraftOpen(false)}>
+                {text("cancel")}
+              </button>
+              <button className="primary-button" type="submit" disabled={updateDraftMutation.isPending}>
+                {updateDraftMutation.isPending ? text("saving") : text("saveDraftChanges")}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {quotationOpen && canReadQuotation && (
+        <section className="quotation-print-preview">
+          <div className="delivery-print-actions">
+            <button className="secondary-button" type="button" onClick={() => setQuotationOpen(false)}>
+              {text("close")}
+            </button>
+            <button
+              className="primary-button"
+              type="button"
+              disabled={!quotationQuery.data?.data}
+              onClick={() => window.print()}
+            >
+              <Printer size={15} /> {text("printOrSavePdf")}
+            </button>
+          </div>
+          {quotationQuery.isPending ? (
+            <p className="state-message">{text("loading")}</p>
+          ) : quotationQuery.error || !quotationQuery.data?.data ? (
+            <p className="inline-error" role="alert">
+              {quotationQuery.error instanceof ApiError ? quotationQuery.error.message : text("loadFailed")}
+            </p>
+          ) : (
+            <article className="quotation-print-paper">
+              <header>
+                <img src="/taza-mark.png" alt="Taza" />
+                <div>
+                  <h2>TAZA PRINTING &amp; ADVERTISING · ታዛ የህትመት ሥራዎች</h2>
+                  <h3>{text("quotationTitle")} / {text("quotationTitleAm")}</h3>
+                </div>
+              </header>
+              <dl>
+                <div><dt>{text("orderNumber")} / የትዕዛዝ ቁጥር</dt><dd>{quotationQuery.data.data.orderNumber}</dd></div>
+                <div><dt>{text("client")} / ደንበኛ</dt><dd>{quotationQuery.data.data.client.name}</dd></div>
+                <div><dt>{text("phone")} / ስልክ</dt><dd>{quotationQuery.data.data.client.phone ?? "—"}</dd></div>
+                <div><dt>{text("tin")} / የግብር መለያ</dt><dd>{quotationQuery.data.data.client.tin ?? "—"}</dd></div>
+                <div><dt>{text("paymentTerms")} / የክፍያ ሁኔታ</dt><dd>{quotationQuery.data.data.paymentTerms.replace(/_/g, " ")}</dd></div>
+                <div><dt>{text("issuedAt")} / ቀን</dt><dd>{formatDateForUser(quotationQuery.data.data.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN")}</dd></div>
+              </dl>
+              <table>
+                <thead>
+                  <tr>
+                    <th>{text("description")} / መግለጫ</th>
+                    <th>{text("quantity")} / ብዛት</th>
+                    <th>{text("unitPrice")} / የአንዱ ዋጋ</th>
+                    <th>{text("subtotal")} / ንዑስ ድምር</th>
+                    <th>{text("vatAmount")} / ተ.እ.ታ</th>
+                    <th>{text("withholdingAmount")} / ቅድመ ግብር</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {quotationQuery.data.data.lines.map((line) => (
+                    <tr key={line.id}>
+                      <td>
+                        <strong>{line.description}</strong>
+                        {line.specification?.type === "PRINT" && (
+                          <div><small>{line.specification.width} × {line.specification.height} {line.specification.dimensionUnit} · {line.specification.substrate}</small></div>
+                        )}
+                        {line.specification?.type === "GARMENT" && (
+                          <div><small>{garmentSizesSummary(line.specification.sizeQuantities, text)}</small></div>
+                        )}
+                      </td>
+                      <td>{line.quantity} {line.unit}</td>
+                      <td>{line.unitPrice} ETB</td>
+                      <td>{line.subtotalAmount} ETB</td>
+                      <td>{line.vatAmount} ETB</td>
+                      <td>{line.withholdingTaxAmount} ETB</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="quotation-totals">
+                <span>{text("subtotal")}: {quotationQuery.data.data.subtotalSum} ETB</span>
+                <span>{text("vatAmount")}: {quotationQuery.data.data.vatSum} ETB</span>
+                <span>{text("withholdingAmount")}: {quotationQuery.data.data.withholdingSum} ETB</span>
+                <strong>{text("total")} / ጠቅላላ: {quotationQuery.data.data.totalAmount} ETB</strong>
+              </div>
+              <p><small>{text("quotationNotes")}</small></p>
+            </article>
+          )}
+        </section>
+      )}
 
       <div className="order-section-tabs" role="tablist" aria-label={text("orderWorkflow")}>
         {orderTabs.map((tab, index) => (
@@ -958,6 +1425,125 @@ export function OrderDetailPage({ language }: { language: Language }) {
             </tbody>
           </table>
         </div>
+
+        {orderQuery.data?.materialSummary && orderQuery.data.materialSummary.length > 0 && (
+          <div style={{ marginTop: "18px" }}>
+            <div className="card-heading">
+              <div>
+                <h4>{text("materialUsageTitle")}</h4>
+              </div>
+            </div>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{text("material")}</th>
+                    <th>{text("plannedQty")}</th>
+                    <th>{text("actualUsedQty")}</th>
+                    <th>{text("returnedQty")}</th>
+                    <th>{text("varianceQty")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orderQuery.data.materialSummary.map((item) => (
+                    <tr key={item.itemId}>
+                      <td><strong>{item.itemName}</strong></td>
+                      <td>{item.plannedQuantity} {item.unit}</td>
+                      <td>{item.actualUsedQuantity} {item.unit}</td>
+                      <td>{item.returnedQuantity} {item.unit}</td>
+                      <td>{item.varianceQuantity} {item.unit}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {canReadClientMaterials && (
+          <div className="client-materials-card" style={{ marginTop: "18px" }}>
+            <div className="card-heading">
+              <div>
+                <h4>{text("clientMaterials")}</h4>
+                <p>{text("clientMaterialsHelp")}</p>
+              </div>
+            </div>
+            {canRecordClientMaterials && order.status !== "CANCELLED" && (
+              <form
+                className="form-grid"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  clientMaterialMutation.mutate();
+                }}
+              >
+                <label>
+                  <span>{text("materialItemName")}</span>
+                  <input
+                    required
+                    maxLength={160}
+                    value={clientMaterialName}
+                    onChange={(event) => setClientMaterialName(event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>{text("quantity")}</span>
+                  <input
+                    required
+                    type="number"
+                    min="0.001"
+                    step="0.001"
+                    value={clientMaterialQty}
+                    onChange={(event) => setClientMaterialQty(event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>{text("unit")}</span>
+                  <input
+                    required
+                    maxLength={24}
+                    value={clientMaterialUnit}
+                    onChange={(event) => setClientMaterialUnit(event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>{text("conditionNotes")}</span>
+                  <input
+                    maxLength={500}
+                    value={clientMaterialNotes}
+                    onChange={(event) => setClientMaterialNotes(event.target.value)}
+                  />
+                </label>
+                <div className="form-actions">
+                  <button className="secondary-button" type="submit" disabled={clientMaterialMutation.isPending}>
+                    {clientMaterialMutation.isPending ? text("saving") : text("recordClientMaterial")}
+                  </button>
+                </div>
+              </form>
+            )}
+            {clientMaterialMutation.error && (
+              <p className="inline-error" role="alert">
+                {clientMaterialMutation.error instanceof ApiError ? clientMaterialMutation.error.message : text("saveFailed")}
+              </p>
+            )}
+            {clientMaterialsQuery.isPending ? (
+              <p className="form-note">{text("loading")}</p>
+            ) : clientMaterialsQuery.data?.data.length ? (
+              <div className="client-materials-list">
+                {clientMaterialsQuery.data.data.map((entry) => (
+                  <div className="client-material-item" key={entry.id}>
+                    <div>
+                      <strong>{entry.itemName} · {entry.quantity} {entry.unit}</strong>
+                      {entry.conditionNotes && <small>{entry.conditionNotes}</small>}
+                      <small>{entry.receivedBy.fullName} · {formatDateForUser(entry.receivedAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="form-note">{text("noClientMaterials")}</p>
+            )}
+          </div>
+        )}
       </section>}
 
       {activeOrderTab === "linked" && <section className="content-card linked-work-card">

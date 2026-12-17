@@ -98,6 +98,22 @@ type BillingOverview = {
     days61To90: string;
     over90: string;
   };
+  cancelledOrders?: Array<{
+    id: string;
+    orderNumber: string;
+    clientName: string;
+    totalAmount: string;
+    settledAmount: string;
+    settlement: null | {
+      id: string;
+      decision: "REFUND" | "RETAINED";
+      amount: string;
+      reference: string | null;
+      reason: string;
+      decidedAt: string;
+      decidedBy: string;
+    };
+  }>;
 };
 
 type DeliveryDetails = {
@@ -129,6 +145,7 @@ export function BillingPage({ language }: { language: Language }) {
   const { user } = useSession();
   const queryClient = useQueryClient();
   const canManage = user?.permissions.includes("billing:manage") ?? false;
+  const isManager = user?.role === "FIRST_MANAGER" || user?.role === "SECOND_MANAGER";
   const canAuthorizeCredit = user?.permissions.includes("billing:credit:approve") ?? false;
   const [printDeliveryId, setPrintDeliveryId] = useState<string | null>(null);
   const overviewQuery = useQuery({
@@ -292,6 +309,7 @@ export function BillingPage({ language }: { language: Language }) {
                 order={order}
                 invoices={overview.invoices.filter((invoice) => invoice.orderId === order.id)}
                 canManage={canManage}
+                canCloseEarly={canManage && isManager}
                 language={language}
                 onSuccess={invalidate}
                 onPrint={setPrintDeliveryId}
@@ -317,6 +335,36 @@ export function BillingPage({ language }: { language: Language }) {
         ))}
       </section>
 
+      {overview.cancelledOrders && overview.cancelledOrders.length > 0 && (
+        <section className="content-card billing-section">
+          <div className="card-heading">
+            <RotateCcw size={18} />
+            <h3>{text("Cancelled order settlements", "የተሰረዙ ትዕዛዞች ክፍያ ውሳኔ")}</h3>
+          </div>
+          <div className="billing-order-list">
+            {overview.cancelledOrders.map((order) => (
+              order.settlement ? (
+                <div className="billing-payment-row" key={order.id}>
+                  <div>
+                    <strong>{order.orderNumber} · {order.clientName} · {money(order.settlement.amount)} ({order.settlement.decision})</strong>
+                    <span>{order.settlement.reason}</span>
+                    <small>{order.settlement.decidedBy} · {order.settlement.decidedAt.slice(0, 10)}{order.settlement.reference ? ` · ${order.settlement.reference}` : ""}</small>
+                  </div>
+                  <span>{text("Recorded", "ተመዝግቧል")}</span>
+                </div>
+              ) : canManage ? (
+                <CancellationSettlementForm key={order.id} order={order} language={language} onSuccess={invalidate} />
+              ) : (
+                <div className="billing-draft-row" key={order.id}>
+                  <span>{order.orderNumber} · {order.clientName} · {text("Settled payments", "የተከፈለ መጠን")}: {money(order.settledAmount)}</span>
+                  <small>{text("Pending settlement decision", "ውሳኔ በመጠባበቅ ላይ")}</small>
+                </div>
+              )
+            ))}
+          </div>
+        </section>
+      )}
+
       {printDeliveryId && (
         <DeliveryPrint
           deliveryId={printDeliveryId}
@@ -325,6 +373,82 @@ export function BillingPage({ language }: { language: Language }) {
         />
       )}
     </div>
+  );
+}
+
+function CancellationSettlementForm({
+  order,
+  language,
+  onSuccess,
+}: {
+  order: NonNullable<BillingOverview["cancelledOrders"]>[number];
+  language: Language;
+  onSuccess: () => Promise<void>;
+}) {
+  const text = useBillingText(language);
+  const [decision, setDecision] = useState<"REFUND" | "RETAINED">("REFUND");
+  const [amount, setAmount] = useState(order.settledAmount);
+  const [reference, setReference] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const mutation = useMutation({
+    mutationFn: () => apiClient.request(
+      `/billing/orders/${encodeURIComponent(order.id)}/cancellation-settlement`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          decision,
+          amount,
+          ...(reference.trim() ? { reference: reference.trim() } : {}),
+          reason: reason.trim(),
+        }),
+      },
+    ),
+    onSuccess: async () => {
+      setReference("");
+      setReason("");
+      setError("");
+      await onSuccess();
+    },
+    onError: (cause) => setError(errorText(cause, text("Could not save settlement.", "ውሳኔውን ማስቀመጥ አልተቻለም።"))),
+  });
+
+  return (
+    <form
+      className="billing-order-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        mutation.mutate();
+      }}
+    >
+      <div className="billing-order-summary">
+        <strong>{order.orderNumber} · {order.clientName}</strong>
+        <span>{text("Settled payments", "የተከፈለ መጠን")}: {money(order.settledAmount)} · {text("Order total", "ጠቅላላ")}: {money(order.totalAmount)}</span>
+      </div>
+      <label>
+        <span>{text("Decision", "ውሳኔ")}</span>
+        <select value={decision} onChange={(event) => setDecision(event.target.value as "REFUND" | "RETAINED")}>
+          <option value="REFUND">{text("Refund to client", "ለደንበኛ ተመላሽ")}</option>
+          <option value="RETAINED">{text("Retained (forfeited)", "የተያዘ ክፍያ")}</option>
+        </select>
+      </label>
+      <label>
+        <span>{text("Amount", "መጠን")}</span>
+        <input required inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+      </label>
+      <label>
+        <span>{text("Reference", "ማጣቀሻ")}</span>
+        <input value={reference} onChange={(event) => setReference(event.target.value)} />
+      </label>
+      <label>
+        <span>{text("Reason", "ምክንያት")}</span>
+        <input required minLength={3} value={reason} onChange={(event) => setReason(event.target.value)} />
+      </label>
+      {error && <p className="inline-form-error" role="alert">{error}</p>}
+      <button className="primary-button" type="submit" disabled={mutation.isPending || !reason.trim()}>
+        {text("Record settlement", "ውሳኔ መዝግብ")}
+      </button>
+    </form>
   );
 }
 
@@ -650,6 +774,7 @@ function DeliveryOrderCard({
   order,
   invoices,
   canManage,
+  canCloseEarly,
   language,
   onSuccess,
   onPrint,
@@ -657,6 +782,7 @@ function DeliveryOrderCard({
   order: BillingOrder;
   invoices: Invoice[];
   canManage: boolean;
+  canCloseEarly: boolean;
   language: Language;
   onSuccess: () => Promise<void>;
   onPrint: (id: string) => void;
@@ -664,10 +790,23 @@ function DeliveryOrderCard({
   const text = useBillingText(language);
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
+  const [closeReason, setCloseReason] = useState("");
   const readyMutation = useMutation({
     mutationFn: () => apiClient.request(`/billing/orders/${encodeURIComponent(order.id)}/ready-for-delivery`, { method: "POST" }),
     onSuccess: onSuccess,
     onError: (cause) => setError(errorText(cause, text("Could not mark order ready.", "ትዕዛዙን ለማድረስ ዝግጁ ማድረግ አልተቻለም።"))),
+  });
+  const closeEarlyMutation = useMutation({
+    mutationFn: () => apiClient.request(`/billing/orders/${encodeURIComponent(order.id)}/close-with-reason`, {
+      method: "POST",
+      body: JSON.stringify({ reason: closeReason.trim() }),
+    }),
+    onSuccess: async () => {
+      setCloseReason("");
+      setError("");
+      await onSuccess();
+    },
+    onError: (cause) => setError(errorText(cause, text("Could not close order.", "ትዕዛዙን መዝጋት አልተቻለም።"))),
   });
   const hasDeposit = invoices.some((invoice) => invoice.kind === "DEPOSIT");
   const fullyInvoiced = invoices.reduce((sum, invoice) => sum + Number(invoice.amount), 0) >= Number(order.totalAmount);
@@ -676,7 +815,10 @@ function DeliveryOrderCard({
       <div className="billing-order-summary">
         <strong>{order.orderNumber}</strong>
         <span>{order.client.name} · {order.status.replace(/_/g, " ")}</span>
-        <small>{hasDeposit ? "Deposit" : "No deposit"} · {fullyInvoiced ? "Order fully invoiced" : "Final invoice pending"}</small>
+        <small>
+          {hasDeposit ? text("Deposit", "ቅድመ ክፍያ") : text("No deposit", "ቅድመ ክፍያ የለም")} ·{" "}
+          {fullyInvoiced ? text("Order fully invoiced", "ሙሉ ደረሰኝ ተቆርጧል") : text("Final invoice pending", "የመጨረሻ ደረሰኝ ይቀራል")}
+        </small>
       </div>
       {canManage && order.status === "PRODUCTION_COMPLETED" && (
         <button className="secondary-button" type="button" onClick={() => readyMutation.mutate()} disabled={readyMutation.isPending || !fullyInvoiced}>
@@ -684,15 +826,45 @@ function DeliveryOrderCard({
         </button>
       )}
       {canManage && order.status === "READY_FOR_DELIVERY" && (
-        <DeliveryDraftForm
-          order={order}
-          language={language}
-          onSuccess={async () => {
-            await onSuccess();
-            await queryClient.invalidateQueries({ queryKey: ["billing", "delivery"] });
-          }}
-          onPrint={onPrint}
-        />
+        <>
+          <DeliveryDraftForm
+            order={order}
+            language={language}
+            onSuccess={async () => {
+              await onSuccess();
+              await queryClient.invalidateQueries({ queryKey: ["billing", "delivery"] });
+            }}
+            onPrint={onPrint}
+          />
+          {canCloseEarly && (
+            <form
+              className="billing-order-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                closeEarlyMutation.mutate();
+              }}
+            >
+              <label>
+                <span>{text("Close partially delivered order (with reason)", "በከፊል የተላለፈውን ትዕዛዝ በምክንያት ዝጋ")}</span>
+                <input
+                  required
+                  minLength={5}
+                  maxLength={1000}
+                  placeholder={text("Reason no remaining units will ship...", "ቀሪ ዕቃዎች የማይላኩበት ምክንያት...")}
+                  value={closeReason}
+                  onChange={(event) => setCloseReason(event.target.value)}
+                />
+              </label>
+              <button
+                className="secondary-button"
+                type="submit"
+                disabled={closeEarlyMutation.isPending || closeReason.trim().length < 5}
+              >
+                {text("Close order", "ትዕዛዝ ዝጋ")}
+              </button>
+            </form>
+          )}
+        </>
       )}
       {error && <span className="form-error" role="alert">{error}</span>}
     </article>

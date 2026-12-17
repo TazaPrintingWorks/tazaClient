@@ -2,6 +2,7 @@ import {
   Archive,
   Bell,
   Boxes,
+  Calendar,
   ChartNoAxesCombined,
   ClipboardList,
   ClipboardPenLine,
@@ -12,16 +13,19 @@ import {
   PackageOpen,
   Palette,
   Printer,
+  Search,
   Settings,
   UserCog,
   UserRound,
   UsersRound,
+  WifiOff,
 } from "lucide-react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "../../auth/SessionContext";
 import { LanguageSwitch } from "../LanguageSwitch";
+import { ChevronDown } from "lucide-react";
 import { workspaceRoutes } from "../../lib/routes";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 import { apiClient, type NotificationListResponse, type UserNotification } from "../../lib/api";
@@ -51,12 +55,12 @@ const desktopGroups: Array<{
   label: TranslationKey;
   routes: string[];
 }> = [
-  { label: "workspaceGroup", routes: ["/dashboard", "/alerts"] },
+  { label: "workspaceGroup", routes: ["/dashboard"] },
   { label: "ordersGroup", routes: ["/orders", "/clients"] },
   { label: "productionGroup", routes: ["/design-queue", "/floor-tickets", "/output-logger"] },
   {
     label: "managementGroup",
-    routes: ["/users", "/inventory", "/billing", "/reports", "/audit-log", "/profile", "/settings"],
+    routes: ["/users", "/inventory", "/billing", "/reports"],
   },
 ];
 
@@ -64,7 +68,6 @@ const floorNavigation = [
   { path: "/floor-tickets", title: "floorTickets" as const },
   { path: "/floor-inventory", title: "floorInventory" as const },
   { path: "/output-logger", title: "outputLogger" as const },
-  { path: "/alerts", title: "alerts" as const },
 ];
 
 function isActivePath(pathname: string, routePath: string) {
@@ -81,9 +84,12 @@ export function WorkspaceLayout({
   language: Language;
   onChangeLanguage: (language: Language) => void;
 }) {
-  const { user, signOut } = useSession();
+  const { user, signOut, refreshUser } = useSession();
   const location = useLocation();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [quickSearch, setQuickSearch] = useState("");
+  const [togglingCalendar, setTogglingCalendar] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.localStorage.getItem("taza-sidebar-collapsed") === "true",
   );
@@ -92,6 +98,8 @@ export function WorkspaceLayout({
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const text = (key: TranslationKey) => translate(language, key);
   const route = workspaceRoutes.find((item) => {
@@ -99,6 +107,7 @@ export function WorkspaceLayout({
     return pattern.test(location.pathname);
   });
   const isFloorUser = user?.floorScope !== "OFFICE";
+  const [isOffline, setIsOffline] = useState(() => typeof navigator !== "undefined" ? !navigator.onLine : false);
   const [streamStatus, setStreamStatus] = useState<"connecting" | "connected" | "offline">("connecting");
   const notificationsEnabled = Boolean(
     user?.id && user.permissions.includes("notifications:read"),
@@ -173,6 +182,17 @@ export function WorkspaceLayout({
   }, [notificationsEnabled, queryClient, user?.id]);
 
   useEffect(() => {
+    const goOnline = () => setIsOffline(false);
+    const goOffline = () => setIsOffline(true);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
+
+  useEffect(() => {
     window.localStorage.setItem("taza-sidebar-collapsed", String(sidebarCollapsed));
   }, [sidebarCollapsed]);
 
@@ -186,7 +206,26 @@ export function WorkspaceLayout({
   useEffect(() => {
     setMobileNavOpen(false);
     setNotificationsOpen(false);
+    setProfileMenuOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const closeProfileMenu = (event: PointerEvent) => {
+      if (event.target instanceof Node && !profileMenuRef.current?.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setProfileMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeProfileMenu);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeProfileMenu);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [profileMenuOpen]);
 
   useEffect(() => {
     if (!notificationsOpen) return;
@@ -232,6 +271,32 @@ export function WorkspaceLayout({
     } catch {
       await notificationsQuery.refetch();
       await notificationCountQuery.refetch();
+    }
+  }
+
+  function submitQuickSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const term = quickSearch.trim();
+    if (!term) return;
+    navigate(`/orders?search=${encodeURIComponent(term)}`);
+    setQuickSearch("");
+  }
+
+  async function toggleCalendarMode() {
+    if (!user || togglingCalendar || !user.permissions.includes("settings:update")) return;
+    const nextMode = user.preferences.calendarMode === "ETHIOPIAN" ? "GREGORIAN" : "ETHIOPIAN";
+    setTogglingCalendar(true);
+    try {
+      await apiClient.request("/settings/preferences", {
+        method: "PATCH",
+        body: JSON.stringify({ calendarMode: nextMode }),
+      });
+      await refreshUser();
+      await queryClient.invalidateQueries({ queryKey: ["settings", "preferences"] });
+    } catch {
+      // Retain existing calendar preference on failure.
+    } finally {
+      setTogglingCalendar(false);
     }
   }
 
@@ -344,6 +409,30 @@ export function WorkspaceLayout({
             </div>
           </div>
           <div className="topbar-actions">
+            {!isFloorUser && user?.permissions.includes("orders:read") && (
+              <form className="topbar-quick-search" onSubmit={submitQuickSearch} role="search">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  aria-label={text("quickSearchPlaceholder")}
+                  placeholder={text("quickSearchPlaceholder")}
+                  value={quickSearch}
+                  onChange={(event) => setQuickSearch(event.target.value)}
+                />
+              </form>
+            )}
+            {user?.permissions.includes("settings:update") && (
+              <button
+                type="button"
+                className="secondary-button topbar-calendar-toggle"
+                aria-label={text("calendarToggleLabel")}
+                title={text("calendarToggleLabel")}
+                disabled={togglingCalendar}
+                onClick={() => void toggleCalendarMode()}
+              >
+                <Calendar size={15} aria-hidden="true" />
+                <span>{user.preferences.calendarMode === "ETHIOPIAN" ? "EC" : "GC"}</span>
+              </button>
+            )}
             <div className="topbar-notifications" ref={notificationsRef}>
               <button
                 className="notification-button"
@@ -427,13 +516,30 @@ export function WorkspaceLayout({
               )}
             </div>
             <LanguageSwitch language={language} onChange={onChangeLanguage} />
-            <Link className="topbar-profile" to="/profile" title={text("myProfile")} aria-label={text("myProfile")}>
-              <span className="avatar avatar-small">{user?.fullName.charAt(0).toUpperCase()}</span>
-              <span className="topbar-profile-name">{user?.fullName}</span>
-            </Link>
+            <div className="topbar-profile-menu" ref={profileMenuRef}>
+              <button className="topbar-profile" type="button" title={text("accountMenu")} aria-label={text("accountMenu")} aria-expanded={profileMenuOpen} aria-haspopup="menu" onClick={() => setProfileMenuOpen((open) => !open)}>
+                <span className="avatar avatar-small">{user?.avatarData ? <img src={user.avatarData} alt="" /> : <UserRound size={17} aria-hidden="true" />}</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+              {profileMenuOpen && (
+                <div className="profile-dropdown" role="menu">
+                  {user?.permissions.includes("profile:read") && <Link role="menuitem" to="/profile"><UserRound size={16}/>{text("myProfile")}</Link>}
+                  {user?.permissions.includes("settings:read") && <Link role="menuitem" to="/settings"><Settings size={16}/>{text("settings")}</Link>}
+                  {user?.permissions.includes("notifications:read") && <Link role="menuitem" to="/alerts"><Bell size={16}/>{text("notifications")}</Link>}
+                  {user?.permissions.includes("audit:read") && <Link role="menuitem" to="/audit-log"><FileClock size={16}/>{text("auditLog")}</Link>}
+                  <button role="menuitem" type="button" onClick={() => void handleSignOut()}><LogOut size={16}/>{text("logout")}</button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
         <main className="workspace-content">
+          {isOffline && (
+            <div className="offline-banner" role="status">
+              <WifiOff size={16} aria-hidden="true" />
+              <span>{text("offlineNotice")}</span>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

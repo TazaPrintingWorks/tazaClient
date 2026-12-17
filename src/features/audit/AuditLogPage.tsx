@@ -1,3 +1,4 @@
+import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useSession } from "../../auth/SessionContext";
@@ -50,6 +51,7 @@ export function AuditLogPage({ language }: { language: Language }) {
 
   return (
     <div className="page-stack audit-page">
+      <AccountSectionTabs language={language} />
       <div className="page-heading-row">
         <div>
           <p className="page-eyebrow">{text("operations")}</p>

@@ -59,6 +59,28 @@ interface ProductionTicket {
     createdAt: string;
     downloadUrl: string;
   }>;
+  materialUsage?: Array<{
+    itemId: string;
+    itemName: string;
+    unit: string;
+    plannedQuantity: string;
+    issuedQuantity: string;
+    extraIssuedQuantity: string;
+    returnedQuantity: string;
+    actualUsedQuantity: string;
+    varianceQuantity: string;
+  }>;
+  floorLocations?: Array<{
+    id: string;
+    name: string;
+    kind: string;
+    floorScope: string;
+  }>;
+  activeItems?: Array<{
+    id: string;
+    name: string;
+    unit: string;
+  }>;
 }
 
 interface Worker {
@@ -171,6 +193,12 @@ export function ProductionTicketPage({ language }: { language: Language }) {
     S: "0", M: "0", L: "0", XL: "0", "2XL": "0", "3XL": "0",
   });
   const [samplePhoto, setSamplePhoto] = useState<File | null>(null);
+  const [adjItemId, setAdjItemId] = useState("");
+  const [adjLocationId, setAdjLocationId] = useState("");
+  const [adjType, setAdjType] = useState<"EXTRA_ISSUE" | "RETURN">("EXTRA_ISSUE");
+  const [adjQuantity, setAdjQuantity] = useState("");
+  const [adjNotes, setAdjNotes] = useState("");
+  const [adjNotice, setAdjNotice] = useState("");
   const query = useProductionTicket(ticketId);
   const ticket = query.data?.data;
   const isManager = user?.role === "FIRST_MANAGER" || user?.role === "SECOND_MANAGER";
@@ -264,6 +292,28 @@ export function ProductionTicketPage({ language }: { language: Language }) {
       await refreshTicket();
     },
   });
+  const usageMutation = useMutation({
+    mutationFn: () => apiClient.request(
+      `/inventory/tickets/${encodeURIComponent(ticketId!)}/usage-adjustment`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          itemId: adjItemId || ticket?.activeItems?.[0]?.id || "",
+          locationId: adjLocationId || ticket?.floorLocations?.[0]?.id || "",
+          type: adjType,
+          quantity: adjQuantity,
+          notes: adjNotes.trim() || undefined,
+        }),
+      },
+    ),
+    onSuccess: async () => {
+      setAdjQuantity("");
+      setAdjNotes("");
+      setAdjNotice(text("usageAdjusted"));
+      await queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      await refreshTicket();
+    },
+  });
 
   if (query.isPending) return <p className="state-message">{text("loading")}</p>;
   if (query.error || !ticket) {
@@ -275,7 +325,7 @@ export function ProductionTicketPage({ language }: { language: Language }) {
     );
   }
 
-  const mutationError = assignmentMutation.error ?? actionMutation.error ?? outputMutation.error ?? photoMutation.error;
+  const mutationError = assignmentMutation.error ?? actionMutation.error ?? outputMutation.error ?? photoMutation.error ?? usageMutation.error;
   const outputTotal = ticket.outputs.reduce(
     (total, output) => total + Number(output.goodQuantity) + Number(output.scrapQuantity),
     0,
@@ -438,7 +488,6 @@ export function ProductionTicketPage({ language }: { language: Language }) {
                 </div>
               </fieldset>
             )}
-            {ticketActionError && <p className="form-error" role="alert">{ticketActionError}</p>}
             <button className="primary-button" type="submit" disabled={outputMutation.isPending}>
               <ClipboardList size={16} /> {outputMutation.isPending ? text("saving") : text("saveOutput")}
             </button>
@@ -459,6 +508,110 @@ export function ProductionTicketPage({ language }: { language: Language }) {
           </ul>
         ) : <p>{text("noOutput")}</p>}
       </section>
+      {ticket.kind === "MASS" && ((ticket.materialUsage?.length ?? 0) > 0 || (canAssign && ["IN_PROGRESS", "PAUSED", "COMPLETED"].includes(ticket.status))) && (
+        <section className="content-card production-form-card">
+          <h3>{text("materialUsageTitle")}</h3>
+          {ticket.materialUsage && ticket.materialUsage.length > 0 && (
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{text("material")}</th>
+                    <th>{text("plannedQty")}</th>
+                    <th>{text("actualUsedQty")}</th>
+                    <th>{text("returnedQty")}</th>
+                    <th>{text("varianceQty")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ticket.materialUsage.map((row) => (
+                    <tr key={row.itemId}>
+                      <td><strong>{row.itemName}</strong></td>
+                      <td>{row.plannedQuantity} {row.unit}</td>
+                      <td>{row.actualUsedQuantity} {row.unit}</td>
+                      <td>{row.returnedQuantity} {row.unit}</td>
+                      <td>{row.varianceQuantity} {row.unit}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {canAssign &&
+            ["IN_PROGRESS", "PAUSED", "COMPLETED"].includes(ticket.status) &&
+            (ticket.activeItems?.length ?? 0) > 0 &&
+            (ticket.floorLocations?.length ?? 0) > 0 && (
+              <form
+                className="production-inline-form"
+                style={{ marginTop: "14px" }}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setAdjNotice("");
+                  usageMutation.mutate();
+                }}
+              >
+                <label className="workflow-field">
+                  <span>{text("material")}</span>
+                  <select
+                    value={adjItemId || ticket.activeItems?.[0]?.id || ""}
+                    onChange={(event) => setAdjItemId(event.target.value)}
+                  >
+                    {ticket.activeItems?.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="workflow-field">
+                  <span>{text("location")}</span>
+                  <select
+                    value={adjLocationId || ticket.floorLocations?.[0]?.id || ""}
+                    onChange={(event) => setAdjLocationId(event.target.value)}
+                  >
+                    {ticket.floorLocations?.map((loc) => (
+                      <option key={loc.id} value={loc.id}>{loc.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="workflow-field">
+                  <span>{text("reportType")}</span>
+                  <select
+                    value={adjType}
+                    onChange={(event) => setAdjType(event.target.value as "EXTRA_ISSUE" | "RETURN")}
+                  >
+                    <option value="EXTRA_ISSUE">{text("extraIssue")}</option>
+                    <option value="RETURN">{text("returnUnused")}</option>
+                  </select>
+                </label>
+                <label className="workflow-field">
+                  <span>{text("quantity")}</span>
+                  <input
+                    required
+                    inputMode="decimal"
+                    pattern="^\d+(\.\d{1,3})?$"
+                    placeholder="1.000"
+                    value={adjQuantity}
+                    onChange={(event) => setAdjQuantity(event.target.value)}
+                  />
+                </label>
+                <label className="workflow-field">
+                  <span>{text("notes")}</span>
+                  <input
+                    value={adjNotes}
+                    onChange={(event) => setAdjNotes(event.target.value)}
+                  />
+                </label>
+                <button
+                  className="secondary-button"
+                  type="submit"
+                  disabled={usageMutation.isPending || !adjQuantity.trim()}
+                >
+                  {text("adjustUsage")}
+                </button>
+              </form>
+            )}
+          {adjNotice && <p className="form-feedback success" role="status">{adjNotice}</p>}
+        </section>
+      )}
       {ticketActionError && <p className="form-error" role="alert">{ticketActionError}</p>}
     </div>
   );

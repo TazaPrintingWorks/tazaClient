@@ -2,10 +2,14 @@ export interface SessionUser {
   id: string;
   username: string;
   fullName: string;
+  avatarData?: string | null;
   phone: string | null;
   preferences: {
     language: "EN" | "AM";
     calendarMode: "GREGORIAN" | "ETHIOPIAN";
+    fontSize?: "XS" | "SMALL" | "MEDIUM" | "LARGE" | "EXTRA_LARGE" | "HUGE";
+    fontFamily?: "INTER" | "PLUS_JAKARTA" | "IBM_PLEX" | "ROBOTO" | "SYSTEM" | "SERIF" | "MONO";
+    theme?: "LIGHT" | "WARM" | "SLATE" | "FOREST" | "DARK" | "HIGH_CONTRAST";
   };
   role:
     | "FIRST_MANAGER"
@@ -434,6 +438,13 @@ export interface InventoryRequestData {
   createdBy?: { fullName: string };
 }
 
+export interface InventorySupplierData {
+  id: string;
+  name: string;
+  phone: string | null;
+  itemsNote: string | null;
+}
+
 export interface InventoryMovementData {
   id: string;
   type: string;
@@ -445,11 +456,13 @@ export interface InventoryMovementData {
   item: { name: string; unit: string };
   location: { name: string };
   actor: { fullName: string };
+  supplier?: { id: string; name: string } | null;
 }
 
 export interface InventoryOverviewData {
   items: InventoryItemData[];
   locations: InventoryLocationData[];
+  suppliers?: InventorySupplierData[];
   balances: InventoryBalanceData[];
   transfers: InventoryTransferData[];
   damageRequests: InventoryRequestData[];
@@ -481,6 +494,17 @@ export interface MassTicketData {
       quantity: string;
       status: "RESERVED" | "ISSUED" | "RELEASED";
     }>;
+  }>;
+  usageSummary?: Array<{
+    itemId: string;
+    itemName: string;
+    unit: string;
+    plannedQuantity: string;
+    issuedQuantity: string;
+    extraIssuedQuantity: string;
+    returnedQuantity: string;
+    actualUsedQuantity: string;
+    varianceQuantity: string;
   }>;
 }
 

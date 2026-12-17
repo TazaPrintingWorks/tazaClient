@@ -40,6 +40,8 @@ export function SignInPage({
         setError(text("signInError"));
       } else if (caught instanceof ApiError && caught.code === "DATABASE_UNAVAILABLE") {
         setError(text("databaseUnavailable"));
+      } else if (caught instanceof ApiError && caught.status > 0) {
+        setError(caught.message);
       } else {
         setError(text("apiUnavailable"));
       }
