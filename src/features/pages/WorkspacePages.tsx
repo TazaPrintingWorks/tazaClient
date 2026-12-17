@@ -14,11 +14,14 @@ import {
   PackageOpen,
   Palette,
   PlayCircle,
+  Plus,
   ReceiptText,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import type { WorkspaceRoute } from "../../lib/routes";
 import { ApiError, apiClient, type DashboardSummary } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
@@ -41,7 +44,7 @@ function KpiCard({
 }) {
   return (
     <article className="dashboard-kpi-card">
-      <div className={`dashboard-kpi-icon tone-${tone}`}><Icon size={19} /></div>
+      <div className={`dashboard-kpi-icon tone-${tone}`}><Icon size={19} aria-hidden="true" /></div>
       <div className="dashboard-kpi-copy">
         <span>{label}</span>
         <strong>{value.toLocaleString()}</strong>
@@ -49,6 +52,32 @@ function KpiCard({
     </article>
   );
 }
+
+const orderStatusLabelKey: Record<string, TranslationKey> = {
+  PENDING_REVIEW: "statusPendingReview",
+  QUOTED: "statusQuoted",
+  DEPOSIT_PENDING: "statusDepositPending",
+  DESIGN_QUEUED: "statusDesignQueued",
+  DESIGN_IN_PROGRESS: "statusDesignInProgress",
+  AWAITING_DESIGN_APPROVAL: "statusAwaitingDesignApproval",
+  DESIGN_APPROVED: "statusDesignApproved",
+  SAMPLE_PRODUCTION: "statusSampleProduction",
+  AWAITING_SAMPLE_APPROVAL: "statusAwaitingSampleApproval",
+  SAMPLE_APPROVED: "statusSampleApproved",
+  MASS_PRODUCTION: "statusMassProduction",
+  PRODUCTION_COMPLETED: "statusProductionCompleted",
+  READY_FOR_DELIVERY: "statusReadyForDelivery",
+  DELIVERED_AND_CLOSED: "statusDeliveredAndClosed",
+  ON_HOLD: "statusOnHold",
+  CANCELLED: "statusCancelled",
+};
+
+const ticketStatusHintKey: Record<string, TranslationKey> = {
+  QUEUED: "actionTicketStartHint",
+  ASSIGNED: "actionTicketStartHint",
+  IN_PROGRESS: "actionTicketLogOutputHint",
+  PAUSED: "actionTicketResumeHint",
+};
 
 export function DashboardPage({ language }: { language: Language }) {
   const { user } = useSession();
@@ -65,6 +94,7 @@ export function DashboardPage({ language }: { language: Language }) {
     : dashboardQuery.error
       ? text("loadFailed")
       : null;
+
   const scopeKey = summary?.scope === "DESIGN"
     ? "dashboardDesign"
     : summary?.scope === "OPERATIONS"
@@ -78,6 +108,7 @@ export function DashboardPage({ language }: { language: Language }) {
             : summary?.scope === "ADMINISTRATION"
               ? "dashboardAdministration"
               : "dashboardManagement";
+
   const dateLabel = formatDateForUser(
     new Date(),
     language,
@@ -100,33 +131,33 @@ export function DashboardPage({ language }: { language: Language }) {
         { label: text("dueToday"), value: summary.kpis.dueToday, icon: CalendarClock, tone: "emerald" as const },
       ]
     : summary?.scope === "DESIGN" && summary.roleData?.designer
-    ? [
-        { label: text("assignedDesigns"), value: summary.roleData.designer.assignedCount, icon: Palette, tone: "slate" as const },
-        { label: text("awaitingDesignReview"), value: summary.roleData.designer.awaitingApproval, icon: ClipboardCheck, tone: "amber" as const },
-        { label: text("designDueSoon"), value: summary.roleData.designer.dueSoon, icon: CalendarClock, tone: "crimson" as const },
-      ]
-    : summary && (summary.scope === "PRINTING" || summary.scope === "GARMENT") && summary.roleData?.floor
       ? [
-          { label: text("myOpenTickets"), value: summary.roleData.floor.myTicketCount, icon: ClipboardList, tone: "slate" as const },
-          { label: text("queuedTickets"), value: summary.roleData.floor.queued, icon: Clock3, tone: "amber" as const },
-          { label: text("ticketsInProgress"), value: summary.roleData.floor.inProgress, icon: PlayCircle, tone: "emerald" as const },
-          { label: text("pausedTickets"), value: summary.roleData.floor.paused, icon: CirclePause, tone: "crimson" as const },
+          { label: text("assignedDesigns"), value: summary.roleData.designer.assignedCount, icon: Palette, tone: "slate" as const },
+          { label: text("awaitingDesignReview"), value: summary.roleData.designer.awaitingApproval, icon: ClipboardCheck, tone: "amber" as const },
+          { label: text("designDueSoon"), value: summary.roleData.designer.dueSoon, icon: CalendarClock, tone: "crimson" as const },
         ]
-      : summary?.scope === "ACCOUNTING" && summary.roleData?.accounting
+      : summary && (summary.scope === "PRINTING" || summary.scope === "GARMENT") && summary.roleData?.floor
         ? [
-            { label: text("uninvoicedCompletions"), value: summary.roleData.accounting.uninvoicedCompletions, icon: ReceiptText, tone: "slate" as const },
-            { label: text("pendingDepositInvoices"), value: summary.roleData.accounting.pendingDepositInvoices, icon: ClipboardCheck, tone: "amber" as const },
-            { label: text("chequesInTransit"), value: summary.roleData.accounting.chequesInTransit, icon: Banknote, tone: "emerald" as const },
-            { label: text("overdueInvoices"), value: summary.roleData.accounting.overdueInvoices, icon: CalendarClock, tone: "crimson" as const },
+            { label: text("myOpenTickets"), value: summary.roleData.floor.myTicketCount, icon: ClipboardList, tone: "slate" as const },
+            { label: text("queuedTickets"), value: summary.roleData.floor.queued, icon: Clock3, tone: "amber" as const },
+            { label: text("ticketsInProgress"), value: summary.roleData.floor.inProgress, icon: PlayCircle, tone: "emerald" as const },
+            { label: text("pausedTickets"), value: summary.roleData.floor.paused, icon: CirclePause, tone: "crimson" as const },
           ]
-        : summary?.scope === "ADMINISTRATION" && summary.roleData?.administration
+        : summary?.scope === "ACCOUNTING" && summary.roleData?.accounting
           ? [
-              { label: text("totalStaffAccounts"), value: summary.roleData.administration.totalUsers, icon: Users, tone: "slate" as const },
-              { label: text("activeStaffAccounts"), value: summary.roleData.administration.activeUsers, icon: ShieldCheck, tone: "emerald" as const },
-              { label: text("inactiveStaffAccounts"), value: summary.roleData.administration.inactiveUsers, icon: CirclePause, tone: "amber" as const },
-              { label: text("activeOrders"), value: summary.kpis.activeOrders, icon: ClipboardList, tone: "slate" as const },
+              { label: text("uninvoicedCompletions"), value: summary.roleData.accounting.uninvoicedCompletions, icon: ReceiptText, tone: "slate" as const },
+              { label: text("pendingDepositInvoices"), value: summary.roleData.accounting.pendingDepositInvoices, icon: ClipboardCheck, tone: "amber" as const },
+              { label: text("chequesInTransit"), value: summary.roleData.accounting.chequesInTransit, icon: Banknote, tone: "emerald" as const },
+              { label: text("overdueInvoices"), value: summary.roleData.accounting.overdueInvoices, icon: CalendarClock, tone: "crimson" as const },
             ]
-          : commonManagerCards.map((item) => ({ ...item, label: text(item.key) }));
+          : summary?.scope === "ADMINISTRATION" && summary.roleData?.administration
+            ? [
+                { label: text("totalStaffAccounts"), value: summary.roleData.administration.totalUsers, icon: Users, tone: "slate" as const },
+                { label: text("activeStaffAccounts"), value: summary.roleData.administration.activeUsers, icon: ShieldCheck, tone: "emerald" as const },
+                { label: text("inactiveStaffAccounts"), value: summary.roleData.administration.inactiveUsers, icon: CirclePause, tone: "amber" as const },
+                { label: text("activeOrders"), value: summary.kpis.activeOrders, icon: ClipboardList, tone: "slate" as const },
+              ]
+            : commonManagerCards.map((item) => ({ ...item, label: text(item.key) }));
 
   const productionBars = summary ? [
     { key: "printingWork" as const, value: summary.productionOverview.printing },
@@ -135,18 +166,37 @@ export function DashboardPage({ language }: { language: Language }) {
   ] : [];
   const maxProductionValue = Math.max(1, ...productionBars.map((item) => item.value));
 
+  // Pick a single unambiguous primary CTA matching the signed-in user's role.
+  const primaryDashboardAction = (() => {
+    if (summary?.scope === "DESIGN") {
+      return <Link className="primary-button" to="/design-queue">{text("openDesignQueueCta")} <ArrowUpRight size={16} /></Link>;
+    }
+    if (summary?.scope === "PRINTING" || summary?.scope === "GARMENT") {
+      return <Link className="primary-button" to="/floor-tickets">{text("openTicketQueue")} <ArrowUpRight size={16} /></Link>;
+    }
+    if (summary?.scope === "ACCOUNTING") {
+      return <Link className="primary-button" to="/billing">{text("openBilling")} <ArrowUpRight size={16} /></Link>;
+    }
+    if (summary?.scope === "ADMINISTRATION") {
+      return <Link className="primary-button" to="/users">{text("manageStaffAccounts")} <ArrowUpRight size={16} /></Link>;
+    }
+    if (user?.permissions.includes("orders:create")) {
+      return <Link className="primary-button" to="/orders/new"><Plus size={16} /> {text("newOrder")}</Link>;
+    }
+    if (summary?.scope === "OPERATIONS") {
+      return <Link className="primary-button" to="/floor-tickets">{text("openTicketQueue")} <ArrowUpRight size={16} /></Link>;
+    }
+    return null;
+  })();
+
   return (
     <div className="page-stack dashboard-page">
-      <div className="page-heading-row dashboard-heading">
-        <div>
-          <p className="page-eyebrow">{text("operations")}</p>
-          <h2>{language === "en" ? `Welcome, ${user?.fullName}` : `እንኳን ደህና መጡ፣ ${user?.fullName}`}</h2>
-          <p>{text(scopeKey)} <span className="dashboard-date-separator">·</span> {dateLabel}</p>
-        </div>
-        {user?.permissions.includes("orders:create") && (
-          <Link className="primary-button" to="/orders/new">{text("newOrder")} <ArrowUpRight size={16} /></Link>
-        )}
-      </div>
+      <PageHeader
+        eyebrow={text("operations")}
+        title={language === "en" ? `Welcome, ${user?.fullName}` : `እንኳን ደህና መጡ፣ ${user?.fullName}`}
+        subtitle={`${text(scopeKey)} · ${dateLabel}`}
+        primaryAction={primaryDashboardAction}
+      />
 
       {dashboardQuery.isPending ? (
         <section className="content-card dashboard-loading" role="status"><span className="loading-mark" /><p>{text("loading")}</p></section>
@@ -165,85 +215,182 @@ export function DashboardPage({ language }: { language: Language }) {
 
           {summary.scope === "DESIGN" && summary.roleData?.designer && (
             <section className="content-card dashboard-role-card">
-              <div className="card-heading"><div><p className="page-eyebrow">{text("designQueue")}</p><h3>{text("myDesignWork")}</h3></div><Palette size={19} /></div>
+              <div className="card-heading">
+                <div><p className="page-eyebrow">{text("designQueue")}</p><h3>{text("myDesignWork")}</h3></div>
+                <Palette size={19} aria-hidden="true" />
+              </div>
               {summary.roleData.designer.orders.length ? (
                 <div className="dashboard-role-list">
-                  {summary.roleData.designer.orders.map((order) => (
-                    <Link className="dashboard-role-list-item" to={`/orders/${order.id}`} key={order.id}>
-                      <span><strong>{order.orderNumber}</strong><small>{order.clientName} · {order.status.replace(/_/g, " ")}</small></span>
-                      <small>{order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</small>
-                      <ArrowUpRight size={15} />
-                    </Link>
-                  ))}
+                  {summary.roleData.designer.orders.map((order) => {
+                    const actionHint = order.status === "DESIGN_QUEUED"
+                      ? text("actionDesignStartHint")
+                      : order.status === "DESIGN_IN_PROGRESS"
+                        ? text("actionDesignUploadHint")
+                        : text("actionWaitingClient");
+                    return (
+                      <Link className="dashboard-role-list-item" to={`/orders/${order.id}`} key={order.id}>
+                        <span>
+                          <strong>{order.orderNumber} · {order.clientName}</strong>
+                          <small>{actionHint} · {text("approvalRevision")} {order.designRevisions + 1}</small>
+                        </span>
+                        <StatusBadge label={text(orderStatusLabelKey[order.status] ?? "status")} />
+                        <small>{order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</small>
+                        <ArrowUpRight size={15} aria-hidden="true" />
+                      </Link>
+                    );
+                  })}
                 </div>
-              ) : <p className="dashboard-empty-inline"><CheckCircle2 size={16} /> {text("noDesignQueueItems")}</p>}
+              ) : (
+                <p className="dashboard-empty-inline"><CheckCircle2 size={16} /> {text("noDesignQueueItems")}</p>
+              )}
             </section>
           )}
 
           {(summary.scope === "PRINTING" || summary.scope === "GARMENT") && summary.roleData?.floor && (
             <section className="content-card dashboard-role-card">
-              <div className="card-heading"><div><p className="page-eyebrow">{summary.scope === "PRINTING" ? text("largeFormat") : text("garment")}</p><h3>{text(summary.roleData.floor.workspaceMode === "LEAD" ? "floorTeamQueue" : "myFloorTickets")}</h3></div><Factory size={19} /></div>
-              <div className="dashboard-floor-summary"><span>{text("completedToday")}: <strong>{summary.roleData.floor.completedToday}</strong></span><Link to="/floor-tickets">{text("openTicketQueue")} <ArrowUpRight size={15} /></Link></div>
+              <div className="card-heading">
+                <div>
+                  <p className="page-eyebrow">{summary.scope === "PRINTING" ? text("largeFormat") : text("garment")}</p>
+                  <h3>{text(summary.roleData.floor.workspaceMode === "LEAD" ? "floorTeamQueue" : "myFloorTickets")}</h3>
+                </div>
+                <Factory size={19} aria-hidden="true" />
+              </div>
+              <div className="dashboard-floor-summary">
+                <span>{text("completedToday")}: <strong>{summary.roleData.floor.completedToday}</strong></span>
+                <Link to="/floor-tickets">{text("openTicketQueue")} <ArrowUpRight size={15} /></Link>
+              </div>
               {summary.roleData.floor.tickets.length ? (
                 <div className="dashboard-role-list">
                   {summary.roleData.floor.tickets.map((ticket) => (
                     <Link className="dashboard-role-list-item" to={`/floor-tickets/${ticket.id}`} key={ticket.id}>
-                      <span><strong>{ticket.orderNumber} · {ticket.kind}</strong><small>{ticket.description} · {ticket.status.replace(/_/g, " ")}</small>{ticket.pauseReason && <small>{ticket.pauseReason}</small>}</span>
-                      <small>{ticket.targetQuantity} {ticket.unit}</small>
-                      <ArrowUpRight size={15} />
+                      <span>
+                        <strong>{ticket.orderNumber} · {ticket.description}</strong>
+                        <small>
+                          {text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")} · {ticket.targetQuantity} {ticket.unit}
+                          {ticketStatusHintKey[ticket.status] ? ` · ${text(ticketStatusHintKey[ticket.status])}` : ""}
+                        </small>
+                        {ticket.pauseReason && <small className="danger-text">{ticket.pauseReason}</small>}
+                      </span>
+                      <StatusBadge label={ticket.status.replace(/_/g, " ")} />
+                      <ArrowUpRight size={16} aria-hidden="true" />
                     </Link>
                   ))}
                 </div>
-              ) : <p className="dashboard-empty-inline"><CheckCircle2 size={16} /> {text("noOpenTickets")}</p>}
+              ) : (
+                <p className="dashboard-empty-inline"><CheckCircle2 size={16} /> {text("noOpenTickets")}</p>
+              )}
             </section>
           )}
 
           {summary.scope === "ACCOUNTING" && summary.roleData?.accounting && (
             <section className="content-card dashboard-role-card">
-              <div className="card-heading"><div><p className="page-eyebrow">{text("billing")}</p><h3>{text("receivablesOverview")}</h3></div><ReceiptText size={19} /></div>
+              <div className="card-heading">
+                <div><p className="page-eyebrow">{text("billing")}</p><h3>{text("receivablesOverview")}</h3></div>
+                <ReceiptText size={19} aria-hidden="true" />
+              </div>
               <div className="dashboard-finance-summary">
-                <div><span>{text("outstandingAmount")}</span><strong>{summary.roleData.accounting.outstandingAmount.toLocaleString(language === "am" ? "am-ET" : "en-ET", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB</strong></div>
-                <Link className="secondary-button" to="/billing">{text("openBilling")} <ArrowUpRight size={15} /></Link>
+                <div>
+                  <span>{text("outstandingAmount")}</span>
+                  <strong>{summary.roleData.accounting.outstandingAmount.toLocaleString(language === "am" ? "am-ET" : "en-ET", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB</strong>
+                </div>
+                <div className="ui-page-header-actions">
+                  {user?.permissions.includes("orders:read") && (
+                    <Link className="secondary-button" to="/orders">{text("orders")}</Link>
+                  )}
+                  <Link className="primary-button" to="/billing">{text("openBilling")} <ArrowUpRight size={15} /></Link>
+                </div>
               </div>
             </section>
           )}
 
           {summary.scope === "ADMINISTRATION" && summary.roleData?.administration && (
             <section className="content-card dashboard-role-card">
-              <div className="card-heading"><div><p className="page-eyebrow">{text("userManagement")}</p><h3>{text("staffByRole")}</h3></div><Users size={19} /></div>
+              <div className="card-heading">
+                <div><p className="page-eyebrow">{text("userManagement")}</p><h3>{text("staffByRole")}</h3></div>
+                <Users size={19} aria-hidden="true" />
+              </div>
               <div className="dashboard-admin-roles">
                 {summary.roleData.administration.usersByRole.map((entry) => (
                   <div key={entry.role}><span>{entry.role.replace(/_/g, " ")}</span><strong>{entry.count}</strong></div>
                 ))}
               </div>
-              <Link className="secondary-button" to="/users">{text("manageStaffAccounts")} <ArrowUpRight size={15} /></Link>
+              <div className="dashboard-shortcut-row">
+                <Link className="secondary-button" to="/users">{text("openUsersLabel")} <ArrowUpRight size={15} /></Link>
+                {user?.permissions.includes("audit:read") && (
+                  <Link className="secondary-button" to="/audit-log">{text("openAuditLabel")}</Link>
+                )}
+                {user?.permissions.includes("settings:read") && (
+                  <Link className="secondary-button" to="/settings">{text("openSettingsLabel")}</Link>
+                )}
+              </div>
             </section>
           )}
 
           {summary.scope === "OPERATIONS" && summary.roleData?.operations && (
-            <section className="content-card dashboard-role-card">
-              <div className="card-heading">
-                <div><p className="page-eyebrow">{text("production")}</p><h3>{text("operationsWorkQueue")}</h3></div>
-                <Factory size={19} />
-              </div>
-              <div className="dashboard-admin-roles operations-ticket-counts">
-                {summary.roleData.operations.ticketGroups.map((group) => (
-                  <div key={group.status}><span>{group.status.replace(/_/g, " ")}</span><strong>{formatNumber(group.count, language)}</strong></div>
-                ))}
-              </div>
-              {summary.roleData.operations.tickets.length ? (
-                <div className="dashboard-role-list">
-                  {summary.roleData.operations.tickets.map((ticket) => (
-                    <Link className="dashboard-role-list-item" to={`/floor-tickets/${ticket.id}`} key={ticket.id}>
-                      <span><strong>{ticket.orderNumber} · {ticket.kind}</strong><small>{ticket.clientName} · {ticket.description} · {ticket.floorScope}</small>{ticket.pauseReason && <small>{ticket.pauseReason}</small>}</span>
-                      <small>{ticket.status.replace(/_/g, " ")}</small>
-                      <ArrowUpRight size={15} />
-                    </Link>
+            <div className="dashboard-main-grid">
+              <section className="content-card dashboard-role-card">
+                <div className="card-heading">
+                  <div><p className="page-eyebrow">{text("production")}</p><h3>{text("operationsWorkQueue")}</h3></div>
+                  <Factory size={19} aria-hidden="true" />
+                </div>
+                <div className="dashboard-admin-roles operations-ticket-counts">
+                  {summary.roleData.operations.ticketGroups.map((group) => (
+                    <div key={group.status}><span>{group.status.replace(/_/g, " ")}</span><strong>{formatNumber(group.count, language)}</strong></div>
                   ))}
                 </div>
-              ) : <p className="dashboard-empty-inline"><CheckCircle2 size={16} /> {text("noOpenTickets")}</p>}
-              <div className="dashboard-floor-summary"><span>{text("activeOrders")}: <strong>{formatNumber(summary.kpis.activeOrders, language)}</strong></span><Link to="/floor-tickets">{text("openTicketQueue")} <ArrowUpRight size={15} /></Link></div>
-            </section>
+                {summary.roleData.operations.tickets.length ? (
+                  <div className="dashboard-role-list">
+                    {summary.roleData.operations.tickets.map((ticket) => (
+                      <Link className="dashboard-role-list-item" to={`/floor-tickets/${ticket.id}`} key={ticket.id}>
+                        <span>
+                          <strong>{ticket.orderNumber} · {ticket.clientName}</strong>
+                          <small>{ticket.description} · {ticket.floorScope}</small>
+                          {ticket.pauseReason && <small className="danger-text">{ticket.pauseReason}</small>}
+                        </span>
+                        <StatusBadge label={ticket.status.replace(/_/g, " ")} />
+                        <ArrowUpRight size={15} aria-hidden="true" />
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="dashboard-empty-inline"><CheckCircle2 size={16} /> {text("noOpenTickets")}</p>
+                )}
+              </section>
+
+              {summary.capabilities.orderAttention && (
+                <section className="content-card dashboard-attention-card">
+                  <div className="card-heading">
+                    <div><p className="page-eyebrow">{text("operations")}</p><h3>{text("actionNeededToday")}</h3></div>
+                    <Clock3 size={18} aria-hidden="true" />
+                  </div>
+                  {summary.attention.length ? (
+                    <div className="dashboard-attention-list">
+                      {summary.attention.map((item) => (
+                        <Link className="dashboard-attention-item" to={`/orders/${item.id}`} key={item.id}>
+                          <span className="attention-item-marker" />
+                          <span className="attention-item-copy">
+                            <strong>{item.orderNumber} <small>{item.clientName}</small></strong>
+                            <span>{text(orderStatusLabelKey[item.status] ?? "status")}</span>
+                          </span>
+                          <span className="attention-item-date">{item.deliveryDeadline ? formatDateForUser(item.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</span>
+                          <ArrowUpRight size={15} aria-hidden="true" />
+                        </Link>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="dashboard-empty-inline"><CheckCircle2 size={16} /> {text("noAttentionItems")}</p>
+                  )}
+                  <div className="dashboard-shortcut-row">
+                    {user?.permissions.includes("inventory:read") && (
+                      <Link className="secondary-button" to="/inventory">{text("openInventoryLabel")}</Link>
+                    )}
+                    {user?.permissions.includes("orders:read") && (
+                      <Link className="secondary-button" to="/orders">{text("orders")}</Link>
+                    )}
+                  </div>
+                </section>
+              )}
+            </div>
           )}
 
           {summary.scope === "MANAGEMENT" && (
@@ -262,14 +409,19 @@ export function DashboardPage({ language }: { language: Language }) {
               </section>
 
               <section className="content-card dashboard-attention-card">
-                <div className="card-heading"><div><p className="page-eyebrow">{text("operations")}</p><h3>{text("ordersRequiringAttention")}</h3></div><span className="dashboard-card-icon"><Clock3 size={18} /></span></div>
+                <div className="card-heading"><div><p className="page-eyebrow">{text("operations")}</p><h3>{text("actionNeededToday")}</h3></div><span className="dashboard-card-icon"><Clock3 size={18} /></span></div>
                 {summary.capabilities.orderAttention ? (
                   summary.attention.length ? (
                     <div className="dashboard-attention-list">
                       {summary.attention.map((item) => (
                         <Link className="dashboard-attention-item" to={`/orders/${item.id}`} key={item.id}>
-                          <span className="attention-item-marker" /><span className="attention-item-copy"><strong>{item.orderNumber} <small>{item.clientName}</small></strong><span>{item.status.replace(/_/g, " ")}</span></span>
-                          <span className="attention-item-date">{item.deliveryDeadline ? formatDateForUser(item.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</span><ArrowUpRight size={15} />
+                          <span className="attention-item-marker" />
+                          <span className="attention-item-copy">
+                            <strong>{item.orderNumber} <small>{item.clientName}</small></strong>
+                            <span>{text(orderStatusLabelKey[item.status] ?? "status")}</span>
+                          </span>
+                          <span className="attention-item-date">{item.deliveryDeadline ? formatDateForUser(item.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</span>
+                          <ArrowUpRight size={15} aria-hidden="true" />
                         </Link>
                       ))}
                     </div>
@@ -279,13 +431,16 @@ export function DashboardPage({ language }: { language: Language }) {
 
               {summary.capabilities.inventoryAlerts && summary.roleData?.management && (
                 <section className="content-card dashboard-role-card dashboard-inventory-alerts">
-                  <div className="card-heading"><div><p className="page-eyebrow">{text("inventory")}</p><h3>{text("lowStockAlerts")}</h3></div><PackageOpen size={19} /></div>
+                  <div className="card-heading">
+                    <div><p className="page-eyebrow">{text("inventory")}</p><h3>{text("lowStockAlerts")}</h3></div>
+                    <Link className="secondary-button" to="/inventory">{text("openInventoryLabel")}</Link>
+                  </div>
                   {summary.roleData.management.inventoryAlerts.length ? (
                     <div className="dashboard-role-list">
                       {summary.roleData.management.inventoryAlerts.map((item) => (
                         <div className="dashboard-role-list-item" key={`${item.itemName}-${item.locationName}`}>
                           <span><strong>{item.itemName}</strong><small>{item.locationName} · {text("reorderLevel")}: {item.reorderLevel} {item.unit}</small></span>
-                          <strong>{item.available} {item.unit}</strong>
+                          <StatusBadge label={`${item.available} ${item.unit}`} tone="crimson" icon="warning" />
                         </div>
                       ))}
                     </div>
@@ -295,8 +450,14 @@ export function DashboardPage({ language }: { language: Language }) {
 
               {summary.roleData?.accountingSummary && (
                 <section className="content-card dashboard-role-card">
-                  <div className="card-heading"><div><p className="page-eyebrow">{text("billing")}</p><h3>{text("receivablesOverview")}</h3></div><Banknote size={19} /></div>
-                  <div className="dashboard-finance-summary"><div><span>{text("outstandingAmount")}</span><strong>{summary.roleData.accountingSummary.outstandingAmount.toLocaleString(language === "am" ? "am-ET" : "en-ET", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB</strong></div><Link to="/billing">{text("overdueInvoices")}: {summary.roleData.accountingSummary.overdueInvoices}</Link></div>
+                  <div className="card-heading"><div><p className="page-eyebrow">{text("billing")}</p><h3>{text("receivablesOverview")}</h3></div><Banknote size={19} aria-hidden="true" /></div>
+                  <div className="dashboard-finance-summary">
+                    <div>
+                      <span>{text("outstandingAmount")}</span>
+                      <strong>{summary.roleData.accountingSummary.outstandingAmount.toLocaleString(language === "am" ? "am-ET" : "en-ET", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB</strong>
+                    </div>
+                    <Link className="secondary-button" to="/billing">{text("overdueInvoices")}: {summary.roleData.accountingSummary.overdueInvoices}</Link>
+                  </div>
                 </section>
               )}
             </div>

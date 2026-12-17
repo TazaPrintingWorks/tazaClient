@@ -135,7 +135,6 @@ export function SignInPage({
             <button className="primary-button signin-submit" type="submit" disabled={submitting}>
               {submitting ? text("signingIn") : text("signIn")}
             </button>
-            <p className="setup-hint">{text("serverHint")}</p>
           </form>
 
           <div className="privacy-note">

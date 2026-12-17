@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, CheckCheck, Clock3, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useSession } from "../../auth/SessionContext";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import {
   apiClient,
   type NotificationListResponse,
@@ -31,6 +33,17 @@ export function AlertsPage({ language }: { language: Language }) {
   const unreadCount = notificationsQuery.data?.unreadCount ?? 0;
   const canRunReminders = user?.permissions.includes("audit:read") ?? false;
   const [reminderNotice, setReminderNotice] = useState("");
+  const [filterTab, setFilterTab] = useState<"ALL" | "UNREAD" | "CRITICAL">("ALL");
+
+  const isCriticalNotification = (notification: UserNotification) =>
+    /LOW_STOCK|OUT_OF_STOCK|OVERDUE|BOUNCED|REJECTED|CHANGES_REQUESTED|ON_HOLD|PAUSE|DAMAGE|CANCEL/i.test(notification.type);
+
+  const filteredNotifications = notifications.filter((notification) => {
+    if (filterTab === "UNREAD") return !notification.readAt;
+    if (filterTab === "CRITICAL") return isCriticalNotification(notification);
+    return true;
+  });
+  const criticalCount = notifications.filter(isCriticalNotification).length;
   const reminderMutation = useMutation({
     mutationFn: () => apiClient.request<{
       data: {
@@ -85,14 +98,12 @@ export function AlertsPage({ language }: { language: Language }) {
   return (
     <div className="page-stack alerts-page">
       <AccountSectionTabs language={language} />
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("operations")}</p>
-          <h2>{text("alerts")}</h2>
-          <p>{text("alertsDescription")}</p>
-        </div>
-        <div className="order-header-actions">
-          {canRunReminders && (
+      <PageHeader
+        eyebrow={text("operations")}
+        title={text("alerts")}
+        subtitle={text("alertsDescription")}
+        secondaryActions={
+          canRunReminders ? (
             <button
               className="secondary-button"
               type="button"
@@ -101,13 +112,45 @@ export function AlertsPage({ language }: { language: Language }) {
             >
               <RefreshCw size={15} /> {text("runReminders")}
             </button>
-          )}
-          {unreadCount > 0 && (
+          ) : undefined
+        }
+        primaryAction={
+          unreadCount > 0 ? (
             <button className="secondary-button" type="button" onClick={() => void markAllAsRead()}>
               <CheckCheck size={16} /> {text("markAllRead")}
             </button>
-          )}
-        </div>
+          ) : undefined
+        }
+      />
+
+      <div className="order-section-tabs" role="tablist" aria-label={text("alerts")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filterTab === "UNREAD"}
+          className={`order-section-tab${filterTab === "UNREAD" ? " active" : ""}`}
+          onClick={() => setFilterTab("UNREAD")}
+        >
+          {text("alertsUnreadTab")} ({unreadCount})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filterTab === "ALL"}
+          className={`order-section-tab${filterTab === "ALL" ? " active" : ""}`}
+          onClick={() => setFilterTab("ALL")}
+        >
+          {text("alertsAllTab")} ({notifications.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filterTab === "CRITICAL"}
+          className={`order-section-tab${filterTab === "CRITICAL" ? " active" : ""}`}
+          onClick={() => setFilterTab("CRITICAL")}
+        >
+          {text("alertsCriticalTab")} ({criticalCount})
+        </button>
       </div>
 
       {reminderNotice && <p className="form-feedback success" role="status">{reminderNotice}</p>}
@@ -135,7 +178,7 @@ export function AlertsPage({ language }: { language: Language }) {
             {text("retry")}
           </button>
         </section>
-      ) : notifications.length === 0 ? (
+      ) : filteredNotifications.length === 0 ? (
         <section className="content-card alerts-empty">
           <Bell size={25} />
           <strong>{text("noNotifications")}</strong>
@@ -143,15 +186,19 @@ export function AlertsPage({ language }: { language: Language }) {
         </section>
       ) : (
         <section className="content-card alerts-list" aria-label={text("notifications")}>
-          {notifications.map((notification) => {
+          {filteredNotifications.map((notification) => {
             const isRead = Boolean(notification.readAt);
+            const isCritical = isCriticalNotification(notification);
             const title = language === "am" ? notification.titleAm : notification.titleEn;
             const message = language === "am" ? notification.messageAm : notification.messageEn;
             return (
               <article className={`alerts-row${isRead ? " is-read" : " is-unread"}`} key={notification.id}>
                 <span className="alerts-row-marker" aria-hidden="true" />
                 <div className="alerts-row-copy">
-                  <strong>{title}</strong>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <strong>{title}</strong>
+                    {isCritical && <StatusBadge label={text("alertsCriticalTab")} tone="crimson" icon="warning" />}
+                  </div>
                   <p>{message}</p>
                   <small><Clock3 size={12} /> {formatCreatedAt(notification.createdAt)}</small>
                 </div>

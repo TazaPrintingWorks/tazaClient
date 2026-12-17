@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Plus, Search, Upload, UserRound } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
+import { ActionDrawer } from "../../components/ui/ActionDrawer";
+import { PageHeader } from "../../components/ui/PageHeader";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 
@@ -192,158 +194,162 @@ export function ClientsPage({ language }: { language: Language }) {
 
   return (
     <div className="page-stack">
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("operations")}</p>
-          <h2>{text("clients")}</h2>
-          <p>{text("clientDirectoryDescription")}</p>
-        </div>
-        {canCreate && (
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+      <PageHeader
+        eyebrow={text("operations")}
+        title={text("clients")}
+        subtitle={text("clientDirectoryDescription")}
+        secondaryActions={
+          canCreate ? (
             <button
               className="secondary-button"
               type="button"
               onClick={() => {
                 setImportNotice("");
-                setImportOpen((open) => !open);
+                setImportOpen(true);
               }}
             >
               <Upload size={17} aria-hidden="true" />
               {text("bulkImportCsv")}
             </button>
+          ) : undefined
+        }
+        primaryAction={
+          canCreate ? (
             <button
               className="primary-button"
               type="button"
-              onClick={() => setFormOpen((open) => !open)}
+              onClick={() => setFormOpen(true)}
             >
               <Plus size={17} aria-hidden="true" />
               {text("newClient")}
             </button>
-          </div>
-        )}
-      </div>
+          ) : undefined
+        }
+      />
 
-      {importOpen && canCreate && (
-        <section className="content-card" aria-labelledby="import-clients-title">
-          <div className="card-heading">
-            <div>
-              <h3 id="import-clients-title">{text("bulkImportCsv")}</h3>
-              <p>{text("importRowsHelpClients")}</p>
-            </div>
+      <ActionDrawer
+        open={importOpen && canCreate}
+        title={text("bulkImportCsv")}
+        subtitle={text("importRowsHelpClients")}
+        closeLabel={text("closeDialog")}
+        onClose={() => setImportOpen(false)}
+      >
+        <form
+          className="data-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setImportNotice("");
+            importMutation.mutate();
+          }}
+        >
+          <label>
+            <span>CSV</span>
+            <textarea
+              required
+              rows={5}
+              placeholder="Abebe Trading,COMPANY,+251911223344,abebe@example.com,0011223344,5000.00"
+              value={csvText}
+              onChange={(event) => setCsvText(event.target.value)}
+            />
+          </label>
+          {importMutation.error && (
+            <p className="inline-error" role="alert">
+              {importMutation.error instanceof ApiError ? importMutation.error.message : text("saveFailed")}
+            </p>
+          )}
+          {importNotice && <p className="form-feedback success" role="status">{importNotice}</p>}
+          <div className="form-actions">
+            <button className="secondary-button" type="button" onClick={() => setImportOpen(false)}>
+              {text("cancel")}
+            </button>
+            <button className="primary-button" type="submit" disabled={importMutation.isPending || !csvText.trim()}>
+              {importMutation.isPending ? text("saving") : text("importAction")}
+            </button>
           </div>
-          <form
-            className="data-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setImportNotice("");
-              importMutation.mutate();
-            }}
-          >
+        </form>
+      </ActionDrawer>
+
+      <ActionDrawer
+        open={formOpen && canCreate}
+        title={text("createClient")}
+        subtitle={text("clientCreateHelp")}
+        closeLabel={text("closeDialog")}
+        onClose={() => {
+          setFormOpen(false);
+          createMutation.reset();
+        }}
+      >
+        <form className="data-form" onSubmit={submitClient}>
+          <div className="form-grid">
             <label>
-              <span>CSV</span>
-              <textarea
-                required
-                rows={4}
-                placeholder="Abebe Trading,COMPANY,+251911223344,abebe@example.com,0011223344,5000.00"
-                value={csvText}
-                onChange={(event) => setCsvText(event.target.value)}
-              />
+              <span>{text("clientName")}</span>
+              <input required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
             </label>
-            {importMutation.error && (
-              <p className="inline-error" role="alert">
-                {importMutation.error instanceof ApiError ? importMutation.error.message : text("saveFailed")}
-              </p>
+            <label>
+              <span>{text("clientType")}</span>
+              <select value={type} onChange={(event) => setType(event.target.value as ClientType)}>
+                {clientTypes.map((option) => (
+                  <option key={option} value={option}>{typeLabel(option, text)}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{text("contactPerson")}</span>
+              <input maxLength={160} value={contactPerson} onChange={(event) => setContactPerson(event.target.value)} />
+            </label>
+            <label>
+              <span>{text("phone")}</span>
+              <input autoComplete="tel" maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} />
+            </label>
+            <label>
+              <span>{text("whatsappHandle")}</span>
+              <input maxLength={80} value={whatsappHandle} onChange={(event) => setWhatsappHandle(event.target.value)} />
+            </label>
+            <label>
+              <span>{text("telegramHandle")}</span>
+              <input maxLength={80} value={telegramHandle} onChange={(event) => setTelegramHandle(event.target.value)} />
+            </label>
+            <label>
+              <span>{text("email")}</span>
+              <input type="email" maxLength={254} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            </label>
+            <label>
+              <span>{text("address")}</span>
+              <input maxLength={300} value={address} onChange={(event) => setAddress(event.target.value)} />
+            </label>
+            <label>
+              <span>{text("tin")}</span>
+              <input maxLength={40} value={tin} onChange={(event) => setTin(event.target.value)} />
+            </label>
+            <label>
+              <span>{text("notes")}</span>
+              <input maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} />
+            </label>
+            {canSetCredit && (
+              <label>
+                <span>{text("creditLimit")}</span>
+                <input required type="number" min="0" step="0.01" value={creditLimit} onChange={(event) => setCreditLimit(event.target.value)} />
+              </label>
             )}
-            {importNotice && <p className="form-feedback success" role="status">{importNotice}</p>}
-            <div className="form-actions">
-              <button className="primary-button" type="submit" disabled={importMutation.isPending || !csvText.trim()}>
-                {importMutation.isPending ? text("saving") : text("importAction")}
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
-
-      {formOpen && (
-        <section className="content-card" aria-labelledby="create-client-title">
-          <div className="card-heading">
-            <div>
-              <h3 id="create-client-title">{text("createClient")}</h3>
-              <p>{text("clientCreateHelp")}</p>
-            </div>
           </div>
-          <form className="data-form" onSubmit={submitClient}>
-            <div className="form-grid">
-              <label>
-                <span>{text("clientName")}</span>
-                <input required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
-              </label>
-              <label>
-                <span>{text("clientType")}</span>
-                <select value={type} onChange={(event) => setType(event.target.value as ClientType)}>
-                  {clientTypes.map((option) => (
-                    <option key={option} value={option}>{typeLabel(option, text)}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>{text("contactPerson")}</span>
-                <input maxLength={160} value={contactPerson} onChange={(event) => setContactPerson(event.target.value)} />
-              </label>
-              <label>
-                <span>{text("phone")}</span>
-                <input autoComplete="tel" maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} />
-              </label>
-              <label>
-                <span>{text("whatsappHandle")}</span>
-                <input maxLength={80} value={whatsappHandle} onChange={(event) => setWhatsappHandle(event.target.value)} />
-              </label>
-              <label>
-                <span>{text("telegramHandle")}</span>
-                <input maxLength={80} value={telegramHandle} onChange={(event) => setTelegramHandle(event.target.value)} />
-              </label>
-              <label>
-                <span>{text("email")}</span>
-                <input type="email" maxLength={254} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-              </label>
-              <label>
-                <span>{text("address")}</span>
-                <input maxLength={300} value={address} onChange={(event) => setAddress(event.target.value)} />
-              </label>
-              <label>
-                <span>{text("tin")}</span>
-                <input maxLength={40} value={tin} onChange={(event) => setTin(event.target.value)} />
-              </label>
-              <label>
-                <span>{text("notes")}</span>
-                <input maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} />
-              </label>
-              {canSetCredit && (
-                <label>
-                  <span>{text("creditLimit")}</span>
-                  <input required type="number" min="0" step="0.01" value={creditLimit} onChange={(event) => setCreditLimit(event.target.value)} />
-                </label>
-              )}
-            </div>
-            {mutationError && <p className="inline-error" role="alert">{mutationError}</p>}
-            <div className="form-actions">
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => {
-                  setFormOpen(false);
-                  createMutation.reset();
-                }}
-              >
-                {text("cancel")}
-              </button>
-              <button className="primary-button" type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending ? text("creating") : text("save")}
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
+          {mutationError && <p className="inline-error" role="alert">{mutationError}</p>}
+          <div className="form-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => {
+                setFormOpen(false);
+                createMutation.reset();
+              }}
+            >
+              {text("cancel")}
+            </button>
+            <button className="primary-button" type="submit" disabled={createMutation.isPending}>
+              {createMutation.isPending ? text("creating") : text("save")}
+            </button>
+          </div>
+        </form>
+      </ActionDrawer>
 
       <section className="content-card">
         <form className="client-toolbar" onSubmit={submitSearch}>
@@ -380,7 +386,7 @@ export function ClientsPage({ language }: { language: Language }) {
           </div>
         ) : clientsQuery.data?.data.length ? (
           <>
-            <div className="table-scroll">
+            <div className="table-scroll desktop-table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -410,6 +416,25 @@ export function ClientsPage({ language }: { language: Language }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="mobile-summary-list">
+              {clientsQuery.data.data.map((client) => (
+                <Link className="mobile-summary-card" key={`mobile-client-${client.id}`} to={`/clients/${client.id}`}>
+                  <div className="mobile-summary-top">
+                    <div>
+                      <strong>{client.name}</strong>
+                      <small className="table-subline">{typeLabel(client.type, text)}</small>
+                    </div>
+                  </div>
+                  <div className="mobile-summary-meta">
+                    <span>{client.phone ?? "—"}</span>
+                    {client.tin && <span>{text("tin")}: {client.tin}</span>}
+                    {user?.permissions.includes("clients:read:financial") && (
+                      <span>{client.creditLimit ? `${client.creditLimit} ETB` : "0.00 ETB"}</span>
+                    )}
+                  </div>
+                </Link>
+              ))}
             </div>
             <div className="pagination-row">
               <span>{text("pageOf").replace("{page}", String(page)).replace("{total}", String(totalPages))}</span>

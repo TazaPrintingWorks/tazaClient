@@ -1,7 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, Boxes, ClipboardCheck } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, Boxes, ChevronDown, ClipboardCheck, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useSession } from "../../auth/SessionContext";
+import { ActionDrawer } from "../../components/ui/ActionDrawer";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import {
   ApiError,
   apiClient,
@@ -39,8 +44,11 @@ function InventoryPage({ language }: { language: Language }) {
   const canApprove = user?.permissions.includes("inventory:approve") ?? false;
   const canManageTicketMaterials = user?.permissions.includes("inventory:workflow:manage") ?? false;
   const canViewFinancialCost = user?.permissions.includes("orders:read:financial") ?? false;
-  const [activeTab, setActiveTab] = useState<"stock" | "actions" | "ledger" | "catalog">("stock");
-  const [stockAction, setStockAction] = useState<"stockIn" | "transfer" | "damage" | "count">("stockIn");
+  const [activeTab, setActiveTab] = useState<"balances" | "movements" | "transfers" | "damage" | "counts" | "tickets">("balances");
+  const [drawerAction, setDrawerAction] = useState<
+    null | "stockIn" | "transfer" | "damage" | "count" | "createItem" | "createLocation" | "createSupplier" | "importCsv"
+  >(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const overviewQuery = useQuery({
     queryKey: ["inventory", "overview"],
     queryFn: () => apiClient.request<{ data: InventoryOverviewData }>("/inventory/overview"),
@@ -76,213 +84,291 @@ function InventoryPage({ language }: { language: Language }) {
   }
 
   const lowStockCount = overview.balances.filter((balance) => balance.lowStock).length;
-  const pendingCount =
-    overview.damageRequests.filter((r) => r.status === "PENDING").length +
-    overview.stockCounts.filter((r) => r.status === "PENDING").length +
-    overview.transfers.filter((t) => t.status === "IN_TRANSIT").length;
+  const pendingDamage = overview.damageRequests.filter((r) => r.status === "PENDING").length;
+  const pendingCounts = overview.stockCounts.filter((r) => r.status === "PENDING").length;
+  const inTransitTransfers = overview.transfers.filter((t) => t.status === "IN_TRANSIT").length;
+  const massTicketsCount = ticketQuery.data?.data.length ?? 0;
+
+  const closeDrawerAndRefresh = async () => {
+    setDrawerAction(null);
+    await invalidate();
+  };
+
+  const drawerTitle =
+    drawerAction === "stockIn"
+      ? text("stockIn")
+      : drawerAction === "transfer"
+        ? text("inventoryTransfers")
+        : drawerAction === "damage"
+          ? text("reportDamage")
+          : drawerAction === "count"
+            ? text("stockCount")
+            : drawerAction === "createItem"
+              ? text("addMaterial")
+              : drawerAction === "createLocation"
+                ? text("createLocation")
+                : drawerAction === "createSupplier"
+                  ? text("addSupplier")
+                  : drawerAction === "importCsv"
+                    ? text("bulkImportCsv")
+                    : "";
 
   return (
     <div className="page-stack inventory-page">
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("operations")}</p>
-          <h2>{text("inventoryTitle")}</h2>
-          <p>{text("inventoryDescription")}</p>
-        </div>
-        {lowStockCount > 0 && (
-          <span className="inventory-alert"><AlertTriangle size={16} /> {lowStockCount} {text("lowStockItems")}</span>
-        )}
-      </div>
+      <PageHeader
+        eyebrow={text("operations")}
+        title={text("inventoryTitle")}
+        subtitle={text("inventoryDescription")}
+        secondaryActions={
+          <div className="inventory-header-secondary">
+            {lowStockCount > 0 && (
+              <StatusBadge label={`${lowStockCount} ${text("lowStockItems")}`} tone="amber" icon="warning" />
+            )}
+            {canManage && (
+              <div className="more-menu-wrap">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen((open) => !open)}
+                >
+                  {text("moreActionsLabel")} <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {moreOpen && (
+                  <div className="more-menu-popover" role="menu">
+                    {(
+                      [
+                        ["transfer", text("inventoryTransfers")],
+                        ["damage", text("reportDamage")],
+                        ["count", text("stockCount")],
+                        ["createItem", text("addMaterial")],
+                        ["createLocation", text("createLocation")],
+                        ["createSupplier", text("addSupplier")],
+                        ["importCsv", text("bulkImportCsv")],
+                      ] as const
+                    ).map(([action, label]) => (
+                      <button
+                        key={action}
+                        type="button"
+                        role="menuitem"
+                        className="more-menu-item"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          setDrawerAction(action);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        }
+        primaryAction={
+          canManage ? (
+            <button type="button" className="primary-button" onClick={() => { setMoreOpen(false); setDrawerAction("stockIn"); }}>
+              <Plus size={16} aria-hidden="true" /> {text("stockIn")}
+            </button>
+          ) : undefined
+        }
+      />
 
       <div className="order-section-tabs" role="tablist" aria-label={text("inventoryTitle")}>
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === "stock"}
-          className={`order-section-tab${activeTab === "stock" ? " active" : ""}`}
-          onClick={() => setActiveTab("stock")}
+          aria-selected={activeTab === "balances"}
+          className={`order-section-tab${activeTab === "balances" ? " active" : ""}`}
+          onClick={() => setActiveTab("balances")}
         >
-          {text("tabStockTickets")}
+          {text("stockBalances")}
         </button>
-        {canManage && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "actions"}
-            className={`order-section-tab${activeTab === "actions" ? " active" : ""}`}
-            onClick={() => setActiveTab("actions")}
-          >
-            {text("tabRecordAction")}
-          </button>
-        )}
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === "ledger"}
-          className={`order-section-tab${activeTab === "ledger" ? " active" : ""}`}
-          onClick={() => setActiveTab("ledger")}
+          aria-selected={activeTab === "movements"}
+          className={`order-section-tab${activeTab === "movements" ? " active" : ""}`}
+          onClick={() => setActiveTab("movements")}
         >
-          {text("tabRequestsLedger")}{pendingCount > 0 ? ` (${pendingCount})` : ""}
+          {text("tabMovementsLedger")}
         </button>
-        {canManage && (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "transfers"}
+          className={`order-section-tab${activeTab === "transfers" ? " active" : ""}`}
+          onClick={() => setActiveTab("transfers")}
+        >
+          {text("tabTransfers")}{inTransitTransfers > 0 ? ` (${inTransitTransfers})` : ""}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "damage"}
+          className={`order-section-tab${activeTab === "damage" ? " active" : ""}`}
+          onClick={() => setActiveTab("damage")}
+        >
+          {text("tabDamageRequests")}{pendingDamage > 0 ? ` (${pendingDamage})` : ""}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "counts"}
+          className={`order-section-tab${activeTab === "counts" ? " active" : ""}`}
+          onClick={() => setActiveTab("counts")}
+        >
+          {text("tabStockCounts")}{pendingCounts > 0 ? ` (${pendingCounts})` : ""}
+        </button>
+        {canManageTicketMaterials && (
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "catalog"}
-            className={`order-section-tab${activeTab === "catalog" ? " active" : ""}`}
-            onClick={() => setActiveTab("catalog")}
+            aria-selected={activeTab === "tickets"}
+            className={`order-section-tab${activeTab === "tickets" ? " active" : ""}`}
+            onClick={() => setActiveTab("tickets")}
           >
-            {text("tabCatalogSetup")}
+            {text("massTicketMaterials")}{massTicketsCount > 0 ? ` (${massTicketsCount})` : ""}
           </button>
         )}
       </div>
 
-      {activeTab === "stock" && (
-        <>
-          <InventoryBalances language={language} balances={overview.balances} />
-          {canManageTicketMaterials && (
-            <section className="content-card inventory-section">
-              <div className="card-heading">
-                <div>
-                  <p className="page-eyebrow">{text("productionGroup")}</p>
-                  <h3>{text("massTicketMaterials")}</h3>
-                </div>
-                <Boxes size={20} aria-hidden="true" />
-              </div>
-              {ticketQuery.isPending ? (
-                <p>{text("loading")}</p>
-              ) : ticketQuery.error ? (
-                <div className="inline-form-error" role="alert">{getErrorMessage(ticketQuery.error, text("loadFailed"))}</div>
-              ) : ticketQuery.data?.data.length ? (
-                <div className="inventory-ticket-list">
-                  {ticketQuery.data.data.map((ticket) => (
-                    <MassTicketCard
-                      key={ticket.id}
-                      language={language}
-                      ticket={ticket}
-                      items={overview.items}
-                      locations={overview.locations}
-                      onSuccess={invalidate}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <p className="dashboard-empty-inline">{text("noMassTickets")}</p>
-              )}
-            </section>
+      {activeTab === "balances" && (
+        <InventoryBalances language={language} balances={overview.balances} locations={overview.locations} />
+      )}
+
+      {activeTab === "movements" && (
+        <MovementList language={language} items={overview.items} movements={overview.movements} canViewCost={canViewFinancialCost} />
+      )}
+
+      {activeTab === "transfers" && (
+        <TransferList
+          language={language}
+          transfers={overview.transfers}
+          canManage={canManage}
+          floorScope={user?.floorScope ?? "OFFICE"}
+          onSuccess={invalidate}
+        />
+      )}
+
+      {activeTab === "damage" && (
+        <RequestList
+          language={language}
+          title={text("damageRequests")}
+          requests={overview.damageRequests}
+          path="/inventory/damage-requests"
+          canDecide={canApprove}
+          onSuccess={invalidate}
+        />
+      )}
+
+      {activeTab === "counts" && (
+        <RequestList
+          language={language}
+          title={text("stockCounts")}
+          requests={overview.stockCounts}
+          path="/inventory/stock-counts"
+          canDecide={canApprove}
+          onSuccess={invalidate}
+          isCount
+        />
+      )}
+
+      {activeTab === "tickets" && canManageTicketMaterials && (
+        <section className="content-card inventory-section">
+          <div className="card-heading">
+            <div>
+              <p className="page-eyebrow">{text("productionGroup")}</p>
+              <h3>{text("massTicketMaterials")}</h3>
+            </div>
+            <Boxes size={20} aria-hidden="true" />
+          </div>
+          {ticketQuery.isPending ? (
+            <p>{text("loading")}</p>
+          ) : ticketQuery.error ? (
+            <div className="inline-form-error" role="alert">{getErrorMessage(ticketQuery.error, text("loadFailed"))}</div>
+          ) : ticketQuery.data?.data.length ? (
+            <div className="inventory-ticket-list">
+              {ticketQuery.data.data.map((ticket) => (
+                <MassTicketCard
+                  key={ticket.id}
+                  language={language}
+                  ticket={ticket}
+                  items={overview.items}
+                  locations={overview.locations}
+                  onSuccess={invalidate}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="dashboard-empty-inline">{text("noMassTickets")}</p>
           )}
-        </>
-      )}
-
-      {activeTab === "actions" && canManage && (
-        <section className="page-stack">
-          <div className="sub-pill-tabs" role="tablist">
-            {(
-              [
-                ["stockIn", text("stockIn")],
-                ["transfer", text("inventoryTransfers")],
-                ["damage", text("reportDamage")],
-                ["count", text("stockCount")],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={`sub-pill-tab${stockAction === key ? " active" : ""}`}
-                onClick={() => setStockAction(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="inventory-single-form-wrap">
-            {stockAction === "stockIn" && (
-              <StockInForm
-                language={language}
-                items={overview.items}
-                locations={overview.locations}
-                suppliers={overview.suppliers ?? []}
-                canViewCost={canViewFinancialCost}
-                onSuccess={invalidate}
-              />
-            )}
-            {stockAction === "transfer" && (
-              <FloorActionForm
-                language={language}
-                title={text("inventoryTransfers")}
-                items={overview.items}
-                locations={overview.locations}
-                actionPath="/inventory/transfers"
-                onSuccess={invalidate}
-                fields={["item", "source", "destination", "quantity", "notes"]}
-              />
-            )}
-            {stockAction === "damage" && (
-              <FloorActionForm
-                language={language}
-                title={text("reportDamage")}
-                items={overview.items}
-                locations={overview.locations}
-                actionPath="/inventory/damage-requests"
-                onSuccess={invalidate}
-                fields={["item", "location", "quantity", "reason"]}
-              />
-            )}
-            {stockAction === "count" && (
-              <FloorActionForm
-                language={language}
-                title={text("stockCount")}
-                items={overview.items}
-                locations={overview.locations}
-                actionPath="/inventory/stock-counts"
-                onSuccess={invalidate}
-                fields={["item", "location", "countedQuantity"]}
-              />
-            )}
-          </div>
         </section>
       )}
 
-      {activeTab === "catalog" && canManage && (
-        <section className="inventory-form-grid">
-          <CreateItemForm language={language} canViewCost={canViewFinancialCost} onSuccess={invalidate} />
-          <CreateLocationForm language={language} onSuccess={invalidate} />
-          <CreateSupplierForm language={language} onSuccess={invalidate} />
-          <OpeningStockImportForm language={language} onSuccess={invalidate} />
-        </section>
-      )}
-
-      {activeTab === "ledger" && (
-        <>
-          <div className="inventory-lower-grid">
-            <RequestList
-              language={language}
-              title={text("damageRequests")}
-              requests={overview.damageRequests}
-              path="/inventory/damage-requests"
-              canDecide={canApprove}
-              onSuccess={invalidate}
-            />
-            <RequestList
-              language={language}
-              title={text("stockCounts")}
-              requests={overview.stockCounts}
-              path="/inventory/stock-counts"
-              canDecide={canApprove}
-              onSuccess={invalidate}
-              isCount
-            />
-          </div>
-          <TransferList
+      <ActionDrawer
+        open={drawerAction !== null}
+        title={drawerTitle}
+        closeLabel={text("closeDialog")}
+        onClose={() => setDrawerAction(null)}
+      >
+        {drawerAction === "stockIn" && (
+          <StockInForm
             language={language}
-            transfers={overview.transfers}
-            canManage={canManage}
-            floorScope={user?.floorScope ?? "OFFICE"}
-            onSuccess={invalidate}
+            items={overview.items}
+            locations={overview.locations}
+            suppliers={overview.suppliers ?? []}
+            canViewCost={canViewFinancialCost}
+            onSuccess={closeDrawerAndRefresh}
           />
-          <MovementList language={language} items={overview.items} movements={overview.movements} canViewCost={canViewFinancialCost} />
-        </>
-      )}
+        )}
+        {drawerAction === "transfer" && (
+          <FloorActionForm
+            language={language}
+            title={text("inventoryTransfers")}
+            items={overview.items}
+            locations={overview.locations}
+            actionPath="/inventory/transfers"
+            onSuccess={closeDrawerAndRefresh}
+            fields={["item", "source", "destination", "quantity", "notes"]}
+          />
+        )}
+        {drawerAction === "damage" && (
+          <FloorActionForm
+            language={language}
+            title={text("reportDamage")}
+            items={overview.items}
+            locations={overview.locations}
+            actionPath="/inventory/damage-requests"
+            onSuccess={closeDrawerAndRefresh}
+            fields={["item", "location", "quantity", "reason"]}
+          />
+        )}
+        {drawerAction === "count" && (
+          <FloorActionForm
+            language={language}
+            title={text("stockCount")}
+            items={overview.items}
+            locations={overview.locations}
+            actionPath="/inventory/stock-counts"
+            onSuccess={closeDrawerAndRefresh}
+            fields={["item", "location", "countedQuantity"]}
+          />
+        )}
+        {drawerAction === "createItem" && (
+          <CreateItemForm language={language} canViewCost={canViewFinancialCost} onSuccess={closeDrawerAndRefresh} />
+        )}
+        {drawerAction === "createLocation" && (
+          <CreateLocationForm language={language} onSuccess={closeDrawerAndRefresh} />
+        )}
+        {drawerAction === "createSupplier" && (
+          <CreateSupplierForm language={language} onSuccess={closeDrawerAndRefresh} />
+        )}
+        {drawerAction === "importCsv" && (
+          <OpeningStockImportForm language={language} onSuccess={closeDrawerAndRefresh} />
+        )}
+      </ActionDrawer>
     </div>
   );
 }
@@ -290,21 +376,52 @@ function InventoryPage({ language }: { language: Language }) {
 function InventoryBalances({
   language,
   balances,
+  locations = [],
 }: {
   language: Language;
   balances: InventoryBalanceData[];
+  locations?: InventoryLocationData[];
 }) {
   const text = useInventoryText(language);
   const [search, setSearch] = useState("");
+  const [selectedScope, setSelectedScope] = useState<string>("ALL");
   const term = search.trim().toLowerCase();
-  const filteredBalances = term
-    ? balances.filter((balance) =>
-        balance.item.name.toLowerCase().includes(term) ||
-        (balance.item.nameAm?.toLowerCase().includes(term) ?? false) ||
-        (balance.item.sku?.toLowerCase().includes(term) ?? false) ||
-        balance.location.name.toLowerCase().includes(term),
-      )
-    : balances;
+  const availableScopes = Array.from(
+    new Set(
+      [
+        ...locations.map((loc) => loc.floorScope),
+        ...balances.map((b) => b.location.floorScope),
+      ].filter(Boolean),
+    ),
+  );
+  const filteredBalances = balances.filter((balance) => {
+    if (selectedScope !== "ALL" && balance.location.floorScope !== selectedScope) return false;
+    if (!term) return true;
+    return (
+      balance.item.name.toLowerCase().includes(term) ||
+      (balance.item.nameAm?.toLowerCase().includes(term) ?? false) ||
+      (balance.item.sku?.toLowerCase().includes(term) ?? false) ||
+      balance.location.name.toLowerCase().includes(term)
+    );
+  });
+
+  const scopeLabel = (scope: string) =>
+    scope === "PRINTING"
+      ? text("largeFormat")
+      : scope === "GARMENT"
+        ? text("garment")
+        : text("storeLocation");
+
+  const statusFor = (balance: InventoryBalanceData) => {
+    if (Number(balance.available) <= 0) {
+      return <StatusBadge label={text("outOfStock")} tone="crimson" icon="danger" />;
+    }
+    if (balance.lowStock) {
+      return <StatusBadge label={text("lowStock")} tone="amber" icon="warning" />;
+    }
+    return <StatusBadge label={text("stockOk")} tone="emerald" icon="done" />;
+  };
+
   return (
     <section className="content-card inventory-section">
       <div className="card-heading">
@@ -325,39 +442,77 @@ function InventoryBalances({
           <Boxes size={20} aria-hidden="true" />
         </div>
       </div>
-      {filteredBalances.length ? (
-        <div className="table-scroll">
-          <table className="data-table inventory-table">
-            <thead>
-              <tr>
-                <th>{text("material")}</th>
-                <th>{text("location")}</th>
-                <th>{text("stockOnHand")}</th>
-                <th>{text("reserved")}</th>
-                <th>{text("available")}</th>
-                <th>{text("reorderLevel")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredBalances.map((balance) => (
-                <tr key={balance.id}>
-                  <td>
-                    <strong>{language === "am" && balance.item.nameAm ? `${balance.item.nameAm} (${balance.item.name})` : balance.item.name}</strong>
-                    {balance.item.sku && <small className="table-subline">{balance.item.sku}</small>}
-                  </td>
-                  <td>{balance.location.name}</td>
-                  <td>{balance.onHand} {balance.item.unit}</td>
-                  <td>{balance.reserved} {balance.item.unit}</td>
-                  <td>{balance.available} {balance.item.unit}</td>
-                  <td>
-                    {balance.item.reorderLevel} {balance.item.unit}
-                    {balance.lowStock && <span className="inventory-low-stock">{text("lowStock")}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {availableScopes.length > 1 && (
+        <div className="sub-pill-tabs" role="tablist" aria-label={text("location")}>
+          <button
+            type="button"
+            className={`sub-pill-tab${selectedScope === "ALL" ? " active" : ""}`}
+            onClick={() => setSelectedScope("ALL")}
+          >
+            {text("allLocations")}
+          </button>
+          {availableScopes.map((scope) => (
+            <button
+              key={scope}
+              type="button"
+              className={`sub-pill-tab${selectedScope === scope ? " active" : ""}`}
+              onClick={() => setSelectedScope(scope)}
+            >
+              {scopeLabel(scope)}
+            </button>
+          ))}
         </div>
+      )}
+      {filteredBalances.length ? (
+        <>
+          <div className="table-scroll desktop-table-wrap">
+            <table className="data-table inventory-table">
+              <thead>
+                <tr>
+                  <th>{text("material")}</th>
+                  <th>{text("location")}</th>
+                  <th>{text("stockOnHand")}</th>
+                  <th>{text("reserved")}</th>
+                  <th>{text("available")}</th>
+                  <th>{text("status")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredBalances.map((balance) => (
+                  <tr key={balance.id}>
+                    <td>
+                      <strong>{language === "am" && balance.item.nameAm ? `${balance.item.nameAm} (${balance.item.name})` : balance.item.name}</strong>
+                      {balance.item.sku && <small className="table-subline">{balance.item.sku}</small>}
+                    </td>
+                    <td>{balance.location.name}</td>
+                    <td>{balance.onHand} {balance.item.unit}</td>
+                    <td>{balance.reserved} {balance.item.unit}</td>
+                    <td>{balance.available} {balance.item.unit}</td>
+                    <td>{statusFor(balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mobile-summary-list">
+            {filteredBalances.map((balance) => (
+              <article className="mobile-summary-card" key={`mobile-${balance.id}`}>
+                <div className="mobile-summary-top">
+                  <div>
+                    <strong>{language === "am" && balance.item.nameAm ? `${balance.item.nameAm} (${balance.item.name})` : balance.item.name}</strong>
+                    <small className="table-subline">{balance.location.name}{balance.item.sku ? ` · ${balance.item.sku}` : ""}</small>
+                  </div>
+                  {statusFor(balance)}
+                </div>
+                <div className="mobile-summary-meta">
+                  <span>{text("stockOnHand")}: {balance.onHand} {balance.item.unit}</span>
+                  <span>{text("reserved")}: {balance.reserved} {balance.item.unit}</span>
+                  <span>{text("available")}: {balance.available} {balance.item.unit}</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
       ) : (
         <p className="dashboard-empty-inline">{text("noInventoryBalances")}</p>
       )}
@@ -646,6 +801,7 @@ function RequestList({
   const text = useInventoryText(language);
   const { user } = useSession();
   const [error, setError] = useState("");
+  const [confirmApproveId, setConfirmApproveId] = useState<string | null>(null);
   const mutation = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: InventoryAction }) =>
       apiClient.request(`${path}/${encodeURIComponent(id)}/decision`, {
@@ -654,9 +810,13 @@ function RequestList({
       }),
     onSuccess: async () => {
       setError("");
+      setConfirmApproveId(null);
       await onSuccess();
     },
-    onError: (reason) => setError(getErrorMessage(reason, text("saveFailed"))),
+    onError: (reason) => {
+      setConfirmApproveId(null);
+      setError(getErrorMessage(reason, text("saveFailed")));
+    },
   });
   return (
     <section className="content-card inventory-section">
@@ -681,10 +841,14 @@ function RequestList({
                   </button>
                 )}
               </div>
-              <span className={`inventory-status status-${item.status.toLowerCase()}`}>{text(item.status === "PENDING" ? "pending" : item.status === "APPROVED" ? "approved" : "rejected")}</span>
+              <StatusBadge
+                label={text(item.status === "PENDING" ? "pending" : item.status === "APPROVED" ? "approved" : "rejected")}
+                tone={item.status === "APPROVED" ? "emerald" : item.status === "REJECTED" ? "crimson" : "amber"}
+                icon={item.status === "APPROVED" ? "done" : item.status === "REJECTED" ? "danger" : "clock"}
+              />
               {canDecide && item.status === "PENDING" && (
                 <div className="inventory-row-actions">
-                  <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, decision: "approve" })}>{text("approve")}</button>
+                  <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => setConfirmApproveId(item.id)}>{text("approve")}</button>
                   <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, decision: "reject" })}>{text("reject")}</button>
                 </div>
               )}
@@ -694,6 +858,21 @@ function RequestList({
       ) : (
         <p className="dashboard-empty-inline">{text("noInventoryRequests")}</p>
       )}
+      <ConfirmDialog
+        open={confirmApproveId !== null}
+        title={isCount ? text("approveCountTitle") : text("approveWriteOffTitle")}
+        description={isCount ? text("approveCountDescription") : text("approveWriteOffDescription")}
+        confirmLabel={text("approve")}
+        cancelLabel={text("cancel")}
+        tone={isCount ? "primary" : "danger"}
+        busy={mutation.isPending}
+        onCancel={() => setConfirmApproveId(null)}
+        onConfirm={() => {
+          if (confirmApproveId) {
+            mutation.mutate({ id: confirmApproveId, decision: "approve" });
+          }
+        }}
+      />
     </section>
   );
 }
@@ -742,7 +921,11 @@ function TransferList({
                   {transfer.notes && <small>{transfer.notes}</small>}
                   {transfer.decisionNotes && <small>{transfer.decisionNotes}</small>}
                 </div>
-                <span className={`inventory-status status-${transfer.status.toLowerCase()}`}>{text(transfer.status === "IN_TRANSIT" ? "inTransit" : transfer.status === "RECEIVED" ? "received" : "rejected")}</span>
+                <StatusBadge
+                  label={text(transfer.status === "IN_TRANSIT" ? "inTransit" : transfer.status === "RECEIVED" ? "received" : "rejected")}
+                  tone={transfer.status === "RECEIVED" ? "emerald" : transfer.status === "REJECTED" ? "crimson" : "amber"}
+                  icon={transfer.status === "RECEIVED" ? "done" : transfer.status === "REJECTED" ? "danger" : "clock"}
+                />
                 {canReceive && (
                   <div className="inventory-row-actions">
                     <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: transfer.id, decision: "receive" })}>{text("accept")}</button>
@@ -1039,13 +1222,17 @@ function FloorInventoryPage({ language }: { language: Language }) {
   const text = useInventoryText(language);
   const { user } = useSession();
   const queryClient = useQueryClient();
-  const [floorAction, setFloorAction] = useState<"transfer" | "damage" | "count">("transfer");
+  const [drawerAction, setDrawerAction] = useState<null | "transfer" | "damage" | "count">(null);
   const inventoryQuery = useQuery({
     queryKey: ["inventory", "floor"],
     queryFn: () => apiClient.request<{ data: FloorInventoryData }>("/inventory/floor-balances"),
   });
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ["inventory"] });
+  };
+  const closeDrawerAndRefresh = async () => {
+    setDrawerAction(null);
+    await invalidate();
   };
   const data = inventoryQuery.data?.data;
   if (inventoryQuery.isPending) {
@@ -1061,63 +1248,33 @@ function FloorInventoryPage({ language }: { language: Language }) {
   }
   return (
     <div className="page-stack inventory-page">
-      <div className="page-heading-row">
-        <div><p className="page-eyebrow">{text("productionGroup")}</p><h2>{text("inventoryTitle")}</h2><p>{text("floorInventoryDescription")}</p></div>
-      </div>
-      <InventoryBalances language={language} balances={data.balances} />
-      <div className="sub-pill-tabs" role="tablist">
-        {(
-          [
-            ["transfer", text("inventoryTransfers")],
-            ["damage", text("reportDamage")],
-            ["count", text("stockCount")],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            className={`sub-pill-tab${floorAction === key ? " active" : ""}`}
-            onClick={() => setFloorAction(key)}
-          >
-            {label}
+      <PageHeader
+        eyebrow={text("productionGroup")}
+        title={text("inventoryTitle")}
+        subtitle={text("floorInventoryDescription")}
+        secondaryActions={
+          <div className="inventory-row-actions">
+            <button type="button" className="secondary-button" onClick={() => setDrawerAction("damage")}>
+              {text("reportDamage")}
+            </button>
+            <button type="button" className="secondary-button" onClick={() => setDrawerAction("count")}>
+              {text("stockCount")}
+            </button>
+          </div>
+        }
+        primaryAction={
+          <button type="button" className="primary-button" onClick={() => setDrawerAction("transfer")}>
+            <ArrowLeftRight size={16} aria-hidden="true" /> {text("inventoryTransfers")}
           </button>
-        ))}
+        }
+      />
+
+      <div className="order-section-tabs" role="navigation" aria-label={text("productionGroup")}>
+        <Link className="order-section-tab" to="/floor-tickets">{text("tabFloorQueue")}</Link>
+        <span className="order-section-tab active">{text("tabFloorStock")}</span>
       </div>
-      <div className="inventory-single-form-wrap">
-        {floorAction === "transfer" && (
-          <FloorActionForm
-            language={language}
-            title={text("inventoryTransfers")}
-            items={data.items}
-            locations={data.locations}
-            actionPath="/inventory/transfers"
-            onSuccess={invalidate}
-            fields={["item", "source", "destination", "quantity", "notes"]}
-          />
-        )}
-        {floorAction === "damage" && (
-          <FloorActionForm
-            language={language}
-            title={text("reportDamage")}
-            items={data.items}
-            locations={data.locations}
-            actionPath="/inventory/damage-requests"
-            onSuccess={invalidate}
-            fields={["item", "location", "quantity", "reason"]}
-          />
-        )}
-        {floorAction === "count" && (
-          <FloorActionForm
-            language={language}
-            title={text("stockCount")}
-            items={data.items}
-            locations={data.locations}
-            actionPath="/inventory/stock-counts"
-            onSuccess={invalidate}
-            fields={["item", "location", "countedQuantity"]}
-          />
-        )}
-      </div>
+
+      <InventoryBalances language={language} balances={data.balances} locations={data.locations} />
       <TransferList
         language={language}
         transfers={data.incomingTransfers}
@@ -1125,6 +1282,55 @@ function FloorInventoryPage({ language }: { language: Language }) {
         floorScope={user?.floorScope ?? "OFFICE"}
         onSuccess={invalidate}
       />
+
+      <ActionDrawer
+        open={drawerAction !== null}
+        title={
+          drawerAction === "transfer"
+            ? text("inventoryTransfers")
+            : drawerAction === "damage"
+              ? text("reportDamage")
+              : drawerAction === "count"
+                ? text("stockCount")
+                : ""
+        }
+        closeLabel={text("closeDialog")}
+        onClose={() => setDrawerAction(null)}
+      >
+        {drawerAction === "transfer" && (
+          <FloorActionForm
+            language={language}
+            title={text("inventoryTransfers")}
+            items={data.items}
+            locations={data.locations}
+            actionPath="/inventory/transfers"
+            onSuccess={closeDrawerAndRefresh}
+            fields={["item", "source", "destination", "quantity", "notes"]}
+          />
+        )}
+        {drawerAction === "damage" && (
+          <FloorActionForm
+            language={language}
+            title={text("reportDamage")}
+            items={data.items}
+            locations={data.locations}
+            actionPath="/inventory/damage-requests"
+            onSuccess={closeDrawerAndRefresh}
+            fields={["item", "location", "quantity", "reason"]}
+          />
+        )}
+        {drawerAction === "count" && (
+          <FloorActionForm
+            language={language}
+            title={text("stockCount")}
+            items={data.items}
+            locations={data.locations}
+            actionPath="/inventory/stock-counts"
+            onSuccess={closeDrawerAndRefresh}
+            fields={["item", "location", "countedQuantity"]}
+          />
+        )}
+      </ActionDrawer>
     </div>
   );
 }

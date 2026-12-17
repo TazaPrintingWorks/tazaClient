@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Columns3, List, Search } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Columns3, List, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import { ApiError, apiClient } from "../../lib/api";
-import { translate, type Language } from "../../lib/translations";
+import { translate, type Language, type TranslationKey } from "../../lib/translations";
 import { workspaceRoutes } from "../../lib/routes";
 import { formatDateForUser } from "../../lib/dateFormat";
 
@@ -55,6 +57,25 @@ const statusOptions = [
   "CANCELLED",
 ];
 
+const statusLabelKeys: Record<string, TranslationKey> = {
+  PENDING_REVIEW: "statusPendingReview",
+  QUOTED: "statusQuoted",
+  DEPOSIT_PENDING: "statusDepositPending",
+  DESIGN_QUEUED: "statusDesignQueued",
+  DESIGN_IN_PROGRESS: "statusDesignInProgress",
+  AWAITING_DESIGN_APPROVAL: "statusAwaitingDesignApproval",
+  DESIGN_APPROVED: "statusDesignApproved",
+  SAMPLE_PRODUCTION: "statusSampleProduction",
+  AWAITING_SAMPLE_APPROVAL: "statusAwaitingSampleApproval",
+  SAMPLE_APPROVED: "statusSampleApproved",
+  MASS_PRODUCTION: "statusMassProduction",
+  PRODUCTION_COMPLETED: "statusProductionCompleted",
+  READY_FOR_DELIVERY: "statusReadyForDelivery",
+  DELIVERED_AND_CLOSED: "statusDeliveredAndClosed",
+  ON_HOLD: "statusOnHold",
+  CANCELLED: "statusCancelled",
+};
+
 export function OrdersPage({ language }: { language: Language }) {
   const { user } = useSession();
   const [searchParams] = useSearchParams();
@@ -62,6 +83,7 @@ export function OrdersPage({ language }: { language: Language }) {
   const [viewMode, setViewMode] = useState<"list" | "board">("list");
   const [searchInput, setSearchInput] = useState(initialSearch);
   const [search, setSearch] = useState(initialSearch);
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
 
   useEffect(() => {
     const paramSearch = searchParams.get("search")?.trim() ?? "";
@@ -69,16 +91,18 @@ export function OrdersPage({ language }: { language: Language }) {
     setSearch(paramSearch);
     setPage(1);
   }, [searchParams]);
+
   const [category, setCategory] = useState<OrderCategory | "">("");
   const [priority, setPriority] = useState<"" | "NORMAL" | "HIGH" | "URGENT">("");
   const [clientId, setClientId] = useState("");
   const [status, setStatus] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [page, setPage] = useState(1);
-  const text = (key: Parameters<typeof translate>[1]) => translate(language, key);
+  const text = (key: TranslationKey) => translate(language, key);
   const ordersRoute = workspaceRoutes.find((route) => route.path === "/orders");
   const canCreate = user?.permissions.includes("orders:create") ?? false;
   const canReadClients = user?.permissions.includes("clients:read") ?? false;
+  const canReadFinancial = user?.permissions.includes("orders:read:financial") ?? false;
 
   const clientsQuery = useQuery({
     queryKey: ["clients", "order-filter"],
@@ -112,6 +136,18 @@ export function OrdersPage({ language }: { language: Language }) {
     setSearch(searchInput.trim());
   }
 
+  function resetFilters() {
+    setSearchInput("");
+    setSearch("");
+    setCategory("");
+    setPriority("");
+    setClientId("");
+    setStatus("");
+    setOverdueOnly(false);
+    setPage(1);
+  }
+
+  const hasFilters = Boolean(search || category || priority || clientId || status || overdueOnly);
   const errorMessage = ordersQuery.error instanceof ApiError
     ? ordersQuery.error.message
     : ordersQuery.error
@@ -138,13 +174,11 @@ export function OrdersPage({ language }: { language: Language }) {
 
   return (
     <div className="page-stack">
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("operations")}</p>
-          <h2>{text("orders")}</h2>
-          <p>{ordersRoute ? text(ordersRoute.descriptionKey) : text("backendContractText")}</p>
-        </div>
-        <div className="order-header-actions">
+      <PageHeader
+        eyebrow={text("operations")}
+        title={text("orders")}
+        subtitle={ordersRoute ? text(ordersRoute.descriptionKey) : text("backendContractText")}
+        secondaryActions={(
           <div className="view-toggle-group" role="group" aria-label={text("orders")}>
             <button
               type="button"
@@ -165,9 +199,11 @@ export function OrdersPage({ language }: { language: Language }) {
               {text("kanbanView")}
             </button>
           </div>
-          {canCreate && <Link className="primary-button" to="/orders/new">{text("newOrder")}</Link>}
-        </div>
-      </div>
+        )}
+        primaryAction={canCreate ? (
+          <Link className="primary-button" to="/orders/new"><Plus size={16} /> {text("newOrder")}</Link>
+        ) : undefined}
+      />
 
       <section className="content-card">
         <form className="orders-toolbar" onSubmit={submitSearch}>
@@ -181,6 +217,23 @@ export function OrdersPage({ language }: { language: Language }) {
               placeholder={text("searchOrdersPlaceholder")}
               onChange={(event) => setSearchInput(event.target.value)}
             />
+          </label>
+          <label className="filter-field">
+            <span className="sr-only">{text("status")}</span>
+            <select
+              value={status}
+              onChange={(event) => {
+                setStatus(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">{text("allStatuses")}</option>
+              {statusOptions.map((option) => (
+                <option key={option} value={option}>
+                  {statusLabelKeys[option] ? text(statusLabelKeys[option]) : option.replace(/_/g, " ")}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="filter-field">
             <span className="sr-only">{text("category")}</span>
@@ -197,65 +250,70 @@ export function OrdersPage({ language }: { language: Language }) {
               <option value="MULTI_ITEM">{text("multiItem")}</option>
             </select>
           </label>
-          <label className="filter-field">
-            <span className="sr-only">{text("orderPriority")}</span>
-            <select
-              value={priority}
-              onChange={(event) => {
-                setPriority(event.target.value as "" | "NORMAL" | "HIGH" | "URGENT");
-                setPage(1);
-              }}
-            >
-              <option value="">{text("allPriorities")}</option>
-              <option value="NORMAL">{text("priorityNormal")}</option>
-              <option value="HIGH">{text("priorityHigh")}</option>
-              <option value="URGENT">{text("priorityUrgent")}</option>
-            </select>
-          </label>
-          {canReadClients && (
+          <button
+            type="button"
+            className="secondary-button"
+            aria-expanded={moreFiltersOpen}
+            onClick={() => setMoreFiltersOpen((open) => !open)}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" /> {text("moreFiltersLabel")}
+          </button>
+          <button className="secondary-button" type="submit">{text("search")}</button>
+          {hasFilters && (
+            <button type="button" className="text-button" onClick={resetFilters}>
+              {text("resetFiltersLabel")}
+            </button>
+          )}
+          <span className="results-count">{ordersQuery.data?.pagination.total ?? 0}</span>
+        </form>
+
+        {moreFiltersOpen && (
+          <div className="orders-toolbar" style={{ marginTop: "10px" }}>
             <label className="filter-field">
-              <span className="sr-only">{text("client")}</span>
+              <span className="sr-only">{text("orderPriority")}</span>
               <select
-                value={clientId}
+                value={priority}
                 onChange={(event) => {
-                  setClientId(event.target.value);
+                  setPriority(event.target.value as "" | "NORMAL" | "HIGH" | "URGENT");
                   setPage(1);
                 }}
               >
-                <option value="">{text("allClients")}</option>
-                {(clientsQuery.data?.data ?? []).map((client) => (
-                  <option key={client.id} value={client.id}>{client.name}</option>
-                ))}
+                <option value="">{text("allPriorities")}</option>
+                <option value="NORMAL">{text("priorityNormal")}</option>
+                <option value="HIGH">{text("priorityHigh")}</option>
+                <option value="URGENT">{text("priorityUrgent")}</option>
               </select>
             </label>
-          )}
-          <label className="filter-field">
-            <span className="sr-only">{text("status")}</span>
-            <select
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">{text("allStatuses")}</option>
-              {statusOptions.map((option) => <option key={option} value={option}>{option.replace(/_/g, " ")}</option>)}
-            </select>
-          </label>
-          <label className="orders-checkbox-filter">
-            <input
-              type="checkbox"
-              checked={overdueOnly}
-              onChange={(event) => {
-                setOverdueOnly(event.target.checked);
-                setPage(1);
-              }}
-            />
-            <span>{text("overdueOnly")}</span>
-          </label>
-          <button className="secondary-button" type="submit">{text("search")}</button>
-          <span className="results-count">{ordersQuery.data?.pagination.total ?? 0}</span>
-        </form>
+            {canReadClients && (
+              <label className="filter-field">
+                <span className="sr-only">{text("client")}</span>
+                <select
+                  value={clientId}
+                  onChange={(event) => {
+                    setClientId(event.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">{text("allClients")}</option>
+                  {(clientsQuery.data?.data ?? []).map((client) => (
+                    <option key={client.id} value={client.id}>{client.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="orders-checkbox-filter">
+              <input
+                type="checkbox"
+                checked={overdueOnly}
+                onChange={(event) => {
+                  setOverdueOnly(event.target.checked);
+                  setPage(1);
+                }}
+              />
+              <span>{text("overdueOnly")}</span>
+            </label>
+          </div>
+        )}
 
         {ordersQuery.isPending ? (
           <p className="state-message">{text("loading")}</p>
@@ -272,7 +330,7 @@ export function OrdersPage({ language }: { language: Language }) {
               {kanbanColumns.map((column) => (
                 <section className="order-kanban-column" key={column.status}>
                   <header className="order-kanban-column-header">
-                    <span>{column.status.replace(/_/g, " ")}</span>
+                    <span>{statusLabelKeys[column.status] ? text(statusLabelKeys[column.status]) : column.status.replace(/_/g, " ")}</span>
                     <span>{column.items.length}</span>
                   </header>
                   {column.items.map((order) => (
@@ -280,13 +338,12 @@ export function OrdersPage({ language }: { language: Language }) {
                       <strong>{order.orderNumber}{order.priority && order.priority !== "NORMAL" ? ` · ${order.priority}` : ""}</strong>
                       {order.title && <small>{order.title}</small>}
                       <small>{order.client.name}</small>
-                      <small>{text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}</small>
                       <small className={isOrderOverdue(order) ? "kanban-overdue" : ""}>
                         {order.deliveryDeadline
                           ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")
                           : "—"}
                       </small>
-                      {user?.permissions.includes("orders:read:financial") && order.totalAmount && (
+                      {canReadFinancial && order.totalAmount && (
                         <small>{order.totalAmount} ETB</small>
                       )}
                     </Link>
@@ -296,16 +353,15 @@ export function OrdersPage({ language }: { language: Language }) {
             </div>
           ) : (
             <>
-              <div className="table-scroll">
+              <div className="table-scroll desktop-table-wrap">
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>{text("orderNumber")}</th>
                       <th>{text("client")}</th>
-                      <th>{text("category")}</th>
                       <th>{text("status")}</th>
                       <th>{text("deadline")}</th>
-                      {user?.permissions.includes("orders:read:financial") && <th>{text("total")}</th>}
+                      {canReadFinancial && <th>{text("total")}</th>}
                       <th><span className="sr-only">{text("openNavigation")}</span></th>
                     </tr>
                   </thead>
@@ -314,26 +370,67 @@ export function OrdersPage({ language }: { language: Language }) {
                       <tr key={order.id}>
                         <td>
                           <Link className="table-primary-link" to={`/orders/${order.id}`}>{order.orderNumber}</Link>
-                          {order.title && <small className="table-subline">{order.title}</small>}
-                          {order.priority && order.priority !== "NORMAL" && (
-                            <small className="table-subline">{text(order.priority === "URGENT" ? "priorityUrgent" : "priorityHigh")}</small>
+                          {(order.title || (order.priority && order.priority !== "NORMAL")) && (
+                            <small className="table-subline">
+                              {order.title ?? ""}
+                              {order.title && order.priority && order.priority !== "NORMAL" ? " · " : ""}
+                              {order.priority && order.priority !== "NORMAL"
+                                ? text(order.priority === "URGENT" ? "priorityUrgent" : "priorityHigh")
+                                : ""}
+                            </small>
                           )}
                         </td>
-                        <td>{order.client.name}</td>
-                        <td>{text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}</td>
-                        <td><span className={`status-badge status-${order.status.toLowerCase()}`}>{order.status.replace(/_/g, " ")}</span></td>
+                        <td>
+                          <span>{order.client.name}</span>
+                          <small className="table-subline">
+                            {text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}
+                          </small>
+                        </td>
+                        <td>
+                          <StatusBadge
+                            label={statusLabelKeys[order.status] ? text(statusLabelKeys[order.status]) : order.status.replace(/_/g, " ")}
+                          />
+                        </td>
                         <td className={isOrderOverdue(order) ? "kanban-overdue" : ""}>
                           {order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}
                         </td>
-                        {user?.permissions.includes("orders:read:financial") && (
+                        {canReadFinancial && (
                           <td>{order.totalAmount ? `${order.totalAmount} ETB` : "—"}</td>
                         )}
-                        <td><Link className="icon-link" to={`/orders/${order.id}`} aria-label={`${order.orderNumber} details`}><ArrowUpRight size={17} /></Link></td>
+                        <td>
+                          <Link className="icon-link" to={`/orders/${order.id}`} aria-label={`${order.orderNumber} details`}>
+                            <ArrowUpRight size={17} />
+                          </Link>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+
+              <div className="mobile-summary-list">
+                {orders.map((order) => (
+                  <Link className="mobile-summary-card" to={`/orders/${order.id}`} key={`mobile-${order.id}`}>
+                    <div className="mobile-summary-card-head">
+                      <strong>{order.orderNumber}{order.title ? ` · ${order.title}` : ""}</strong>
+                      <StatusBadge
+                        label={statusLabelKeys[order.status] ? text(statusLabelKeys[order.status]) : order.status.replace(/_/g, " ")}
+                      />
+                    </div>
+                    <div className="mobile-summary-card-meta">
+                      <span>{order.client.name}</span>
+                      <span>{text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}</span>
+                      {order.deliveryDeadline && (
+                        <span className={isOrderOverdue(order) ? "kanban-overdue" : ""}>
+                          {formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")}
+                        </span>
+                      )}
+                      {canReadFinancial && order.totalAmount && <strong>{order.totalAmount} ETB</strong>}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
               {totalPages > 1 && (
                 <div className="pagination-row">
                   <span>{text("pageOf").replace("{page}", String(page)).replace("{total}", String(totalPages))}</span>

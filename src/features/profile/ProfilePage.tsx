@@ -1,4 +1,5 @@
 import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
+import { PageHeader } from "../../components/ui/PageHeader";
 import { UserRound } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSession } from "../../auth/SessionContext";
@@ -128,13 +129,11 @@ export function ProfilePage({ language }: { language: Language }) {
   return (
     <div className="page-stack account-page">
       <AccountSectionTabs language={language} />
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("accountInformation")}</p>
-          <h2>{text("myProfile")}</h2>
-          <p>{text("profileDescription")}</p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow={text("accountInformation")}
+        title={text("myProfile")}
+        subtitle={text("profileDescription")}
+      />
 
       <section className="content-card profile-photo-card">
         <div className="profile-photo-preview">

@@ -67,7 +67,8 @@ const desktopGroups: Array<{
 const floorNavigation = [
   { path: "/floor-tickets", title: "floorTickets" as const },
   { path: "/floor-inventory", title: "floorInventory" as const },
-  { path: "/output-logger", title: "outputLogger" as const },
+  { path: "/alerts", title: "alerts" as const },
+  { path: "/profile", title: "myProfile" as const },
 ];
 
 function isActivePath(pathname: string, routePath: string) {
@@ -570,6 +571,11 @@ export function WorkspaceLayout({
               >
                 {Icon && <Icon size={19} aria-hidden="true" />}
                 <span>{text(item.title)}</span>
+                {item.path === "/alerts" && unreadCount > 0 && (
+                  <span className="floor-nav-badge" aria-hidden="true">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </NavLink>
             );
           })}

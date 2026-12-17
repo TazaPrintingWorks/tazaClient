@@ -1,8 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ClipboardList, Download, PackageCheck, Printer, Upload } from "lucide-react";
+import { ArrowUpRight, ClipboardList, Download, PackageCheck, Printer, Upload } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { useSession } from "../../auth/SessionContext";
+import { ActionDrawer } from "../../components/ui/ActionDrawer";
+import { BlockerNotice } from "../../components/ui/BlockerNotice";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 import { formatDateForUser } from "../../lib/dateFormat";
@@ -129,7 +133,10 @@ function getProductionErrorMessage(error: unknown, fallback: string) {
 }
 
 export function FloorTicketsPage({ language }: { language: Language }) {
+  const { user } = useSession();
   const text = (key: TranslationKey) => translate(language, key);
+  const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
+  const canViewFloorInventory = user?.permissions.includes("floor-inventory:read") ?? false;
   const query = useQuery({
     queryKey: ["production-tickets"],
     queryFn: () => apiClient.request<{ data: ProductionTicket[] }>("/production/tickets"),
@@ -148,40 +155,77 @@ export function FloorTicketsPage({ language }: { language: Language }) {
     );
   }
 
-  const tickets = query.data?.data ?? [];
+  const allTickets = query.data?.data ?? [];
+  const tickets = allTickets.filter((ticket) => {
+    if (statusFilter === "ACTIVE") return ticket.status !== "COMPLETED";
+    if (statusFilter === "ALL") return true;
+    return ticket.status === statusFilter;
+  });
+
   return (
     <div className="page-stack production-page">
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("productionGroup")}</p>
-          <h2>{text("floorTickets")}</h2>
-          <p>{text("productionTicketsDescription")}</p>
+      <PageHeader
+        eyebrow={text("productionGroup")}
+        title={text("floorTickets")}
+        subtitle={text("productionTicketsDescription")}
+      />
+
+      {canViewFloorInventory && (
+        <div className="order-section-tabs" role="navigation" aria-label={text("productionGroup")}>
+          <span className="order-section-tab active">{text("tabFloorQueue")}</span>
+          <Link className="order-section-tab" to="/floor-inventory">{text("tabFloorStock")}</Link>
         </div>
-      </div>
+      )}
+
+      {allTickets.length > 0 && (
+        <div className="sub-pill-tabs" role="tablist" aria-label={text("floorTickets")}>
+          {([
+            ["ACTIVE", text("activeOrders")],
+            ["IN_PROGRESS", text("ticketStatusInProgress")],
+            ["PAUSED", text("ticketStatusPaused")],
+            ["COMPLETED", text("ticketStatusCompleted")],
+            ["ALL", text("allStatuses")],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`sub-pill-tab${statusFilter === key ? " active" : ""}`}
+              onClick={() => setStatusFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {tickets.length ? (
         <div className="production-ticket-list">
-          {tickets.map((ticket) => (
-            <Link
-              className="production-ticket-card content-card"
-              to={`/floor-tickets/${encodeURIComponent(ticket.id)}`}
-              key={ticket.id}
-            >
-              <span className="production-ticket-icon">
-                {ticket.floorScope === "PRINTING" ? <Printer size={19} /> : <PackageCheck size={19} />}
-              </span>
-              <span className="production-ticket-copy">
-                <strong>{ticket.orderNumber} · {ticket.line.description}</strong>
-                <small>
-                  {text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")} · {text(ticketStatusKeys[ticket.status])}
-                </small>
-                <small>{text("assignedWorker")}: {ticket.assignedTo?.fullName ?? text("unassigned")}</small>
-              </span>
-              <span className="production-ticket-target">
-                {text("ticketTarget")}: {ticket.targetQuantity} {ticket.line.unit}
-              </span>
-            </Link>
-          ))}
+          {tickets.map((ticket) => {
+            const goodTotal = ticket.outputs.reduce((sum, entry) => sum + Number(entry.goodQuantity), 0);
+            return (
+              <Link
+                className="production-ticket-card content-card"
+                to={`/floor-tickets/${encodeURIComponent(ticket.id)}`}
+                key={ticket.id}
+              >
+                <span className="production-ticket-icon">
+                  {ticket.floorScope === "PRINTING" ? <Printer size={19} /> : <PackageCheck size={19} />}
+                </span>
+                <span className="production-ticket-copy">
+                  <strong>{ticket.orderNumber} · {ticket.line.description}</strong>
+                  <small>
+                    {text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")} · {goodTotal} / {ticket.targetQuantity} {ticket.line.unit}
+                  </small>
+                  <small>{text("assignedWorker")}: {ticket.assignedTo?.fullName ?? text("unassigned")}</small>
+                  {ticket.pauseReason && <small className="danger-text">{ticket.pauseReason}</small>}
+                </span>
+                <StatusBadge label={text(ticketStatusKeys[ticket.status])} />
+                <span className="secondary-button">
+                  {text("openActionLabel")} <ArrowUpRight size={15} />
+                </span>
+              </Link>
+            );
+          })}
         </div>
       ) : (
         <section className="content-card state-message">{text("noProductionTickets")}</section>
@@ -367,24 +411,26 @@ export function ProductionTicketPage({ language }: { language: Language }) {
 
   return (
     <div className="page-stack production-page">
-      <div className="page-heading-row">
-        <div>
-          <Link className="back-link" to="/floor-tickets"><ArrowLeft size={16} /> {text("floorTickets")}</Link>
-          <p className="page-eyebrow">{text("ticketDetails")}</p>
-          <h2>{ticket.orderNumber} · {ticket.line.description}</h2>
-          <p>
-            {text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")} · {text(ticketStatusKeys[ticket.status])} · {text("ticketTarget")}: {ticket.targetQuantity} {ticket.line.unit}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        backTo="/floor-tickets"
+        backLabel={text("floorTickets")}
+        eyebrow={text("ticketDetails")}
+        title={`${ticket.orderNumber} · ${ticket.line.description}`}
+        subtitle={`${text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")} · ${text("ticketTarget")}: ${ticket.targetQuantity} ${ticket.line.unit}`}
+        secondaryActions={<StatusBadge label={text(ticketStatusKeys[ticket.status])} />}
+      />
 
       {ticket.status === "WAITING_MATERIALS" && (
-        <section className="production-notice content-card" role="status">{text("waitingMaterialsNotice")}</section>
+        <BlockerNotice
+          reason={text("waitingMaterialsNotice")}
+          resolverLabel={text("resolvedByLabel")}
+          resolvedByText={text("resolverStoreSecondManager")}
+        />
       )}
       {ticket.pauseReason && (
-        <section className="production-notice content-card" role="status">
-          <strong>{text("pauseReason")}:</strong> {ticket.pauseReason}
-        </section>
+        <BlockerNotice
+          reason={`${text("pauseReason")}: ${ticket.pauseReason}`}
+        />
       )}
 
       {canAssign && (ticket.status === "QUEUED" || ticket.status === "ASSIGNED") && (
@@ -492,24 +538,6 @@ export function ProductionTicketPage({ language }: { language: Language }) {
               </div>
             </div>
           )}
-          {ticket.status === "IN_PROGRESS" && pauseFormOpen && (
-            <form className="production-pause-form" style={{ width: "100%" }} onSubmit={(event) => {
-              event.preventDefault();
-              actionMutation.mutate("pause");
-            }}>
-              <input
-                aria-label={text("pauseReason")}
-                value={pauseReason}
-                onChange={(event) => setPauseReason(event.target.value)}
-                maxLength={500}
-                placeholder={text("pauseReasonPlaceholder")}
-                required
-              />
-              <button className="secondary-button" type="submit" disabled={!pauseReason.trim() || actionMutation.isPending}>
-                {text("pauseTicket")}
-              </button>
-            </form>
-          )}
           {ticket.status === "PAUSED" && (
             <button className="primary-button" type="button" onClick={() => actionMutation.mutate("resume")} disabled={actionMutation.isPending}>
               {text("resumeTicket")}
@@ -517,6 +545,40 @@ export function ProductionTicketPage({ language }: { language: Language }) {
           )}
         </div>
       </section>
+      <ActionDrawer
+        open={ticket.status === "IN_PROGRESS" && pauseFormOpen}
+        title={text("pauseTicket")}
+        subtitle={`${ticket.orderNumber} · ${ticket.line.description}`}
+        closeLabel={text("closeDialogLabel")}
+        onClose={() => setPauseFormOpen(false)}
+      >
+        <form
+          className="page-stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            actionMutation.mutate("pause");
+          }}
+        >
+          <label className="workflow-field">
+            <span>{text("pauseReason")} · {text("required")}</span>
+            <textarea
+              aria-label={text("pauseReason")}
+              value={pauseReason}
+              onChange={(event) => setPauseReason(event.target.value)}
+              maxLength={500}
+              rows={3}
+              placeholder={text("pauseReasonPlaceholder")}
+              required
+            />
+          </label>
+          <div className="form-actions">
+            <button type="button" className="secondary-button" onClick={() => setPauseFormOpen(false)}>{text("cancel")}</button>
+            <button className="primary-button" type="submit" disabled={!pauseReason.trim() || actionMutation.isPending}>
+              {actionMutation.isPending ? text("saving") : text("pauseTicket")}
+            </button>
+          </div>
+        </form>
+      </ActionDrawer>
 
       {ticket.status === "IN_PROGRESS" && ticket.kind === "SAMPLE" && (
         <section className="content-card production-form-card">

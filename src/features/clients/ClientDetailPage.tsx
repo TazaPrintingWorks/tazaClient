@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, Pencil, UserRound } from "lucide-react";
+import { ArrowUpRight, Pencil } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
+import { ActionDrawer } from "../../components/ui/ActionDrawer";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 import { formatDateForUser } from "../../lib/dateFormat";
@@ -93,6 +96,7 @@ export function ClientDetailPage({ language }: { language: Language }) {
   const queryClient = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState<ClientEditForm | null>(null);
+  const [activeTab, setActiveTab] = useState<"orders" | "statement" | "details">("orders");
   const text = (key: Parameters<typeof translate>[1]) => translate(language, key);
   const canUpdate = user?.permissions.includes("clients:update") ?? false;
   const canSetCredit = user?.permissions.includes("clients:credit_limit:write") ?? false;
@@ -190,30 +194,61 @@ export function ClientDetailPage({ language }: { language: Language }) {
 
   return (
     <div className="page-stack">
-      <div className="page-heading-row">
-        <div>
-          <Link className="back-link" to="/clients"><ArrowLeft size={16} />{text("clients")}</Link>
-          <div className="detail-title">
-            <span className="detail-avatar"><UserRound size={20} /></span>
-            <h2>{client.name}</h2>
-          </div>
-          <p>{typeLabel(client.type, text)}</p>
-        </div>
-        {canUpdate && (
-          <button className="secondary-button" type="button" onClick={openEditForm}>
-            <Pencil size={15} />{text("editClient")}
+      <PageHeader
+        eyebrow={typeLabel(client.type, text)}
+        title={client.name}
+        subtitle={client.phone ?? undefined}
+        backTo="/clients"
+        backLabel={text("clients")}
+        primaryAction={
+          canUpdate ? (
+            <button className="secondary-button" type="button" onClick={openEditForm}>
+              <Pencil size={15} /> {text("editClient")}
+            </button>
+          ) : undefined
+        }
+      />
+
+      <div className="order-section-tabs" role="tablist" aria-label={client.name}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "orders"}
+          className={`order-section-tab${activeTab === "orders" ? " active" : ""}`}
+          onClick={() => setActiveTab("orders")}
+        >
+          {text("orderHistory")} ({client.orders.length})
+        </button>
+        {canReadStatement && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "statement"}
+            className={`order-section-tab${activeTab === "statement" ? " active" : ""}`}
+            onClick={() => setActiveTab("statement")}
+          >
+            {text("clientStatement")}
           </button>
         )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "details"}
+          className={`order-section-tab${activeTab === "details" ? " active" : ""}`}
+          onClick={() => setActiveTab("details")}
+        >
+          {text("contact")}
+        </button>
       </div>
 
-      {editOpen && editForm && (
-        <section className="content-card" aria-labelledby="edit-client-title">
-          <div className="card-heading">
-            <div>
-              <h3 id="edit-client-title">{text("editClient")}</h3>
-              <p>{text("clientUpdateHelp")}</p>
-            </div>
-          </div>
+      <ActionDrawer
+        open={editOpen && editForm !== null}
+        title={text("editClient")}
+        subtitle={text("clientUpdateHelp")}
+        closeLabel={text("closeDialog")}
+        onClose={() => setEditOpen(false)}
+      >
+        {editForm && (
           <form className="data-form" onSubmit={submitUpdate}>
             <div className="form-grid">
               <label>
@@ -273,51 +308,71 @@ export function ClientDetailPage({ language }: { language: Language }) {
               </button>
             </div>
           </form>
+        )}
+      </ActionDrawer>
+
+      {activeTab === "details" && (
+        <section className="content-card">
+          <div className="card-heading"><h3>{text("contact")}</h3></div>
+          <dl className="contact-grid">
+            <div><dt>{text("contactPerson")}</dt><dd>{client.contactPerson ?? "—"}</dd></div>
+            <div><dt>{text("phone")}</dt><dd>{client.phone ?? "—"}</dd></div>
+            <div><dt>{text("whatsappHandle")}</dt><dd>{client.whatsappHandle ?? "—"}</dd></div>
+            <div><dt>{text("telegramHandle")}</dt><dd>{client.telegramHandle ?? "—"}</dd></div>
+            <div><dt>{text("email")}</dt><dd>{client.email ?? "—"}</dd></div>
+            <div><dt>{text("address")}</dt><dd>{client.address ?? "—"}</dd></div>
+            <div><dt>{text("tin")}</dt><dd>{client.tin ?? "—"}</dd></div>
+            <div><dt>{text("notes")}</dt><dd>{client.notes ?? "—"}</dd></div>
+            {canReadFinancial && (
+              <div><dt>{text("creditLimit")}</dt><dd>{client.creditLimit ?? "0.00"} ETB</dd></div>
+            )}
+          </dl>
         </section>
       )}
 
-      <section className="content-card">
-        <div className="card-heading"><h3>{text("contact")}</h3></div>
-        <dl className="contact-grid">
-          <div><dt>{text("contactPerson")}</dt><dd>{client.contactPerson ?? "—"}</dd></div>
-          <div><dt>{text("phone")}</dt><dd>{client.phone ?? "—"}</dd></div>
-          <div><dt>{text("whatsappHandle")}</dt><dd>{client.whatsappHandle ?? "—"}</dd></div>
-          <div><dt>{text("telegramHandle")}</dt><dd>{client.telegramHandle ?? "—"}</dd></div>
-          <div><dt>{text("email")}</dt><dd>{client.email ?? "—"}</dd></div>
-          <div><dt>{text("address")}</dt><dd>{client.address ?? "—"}</dd></div>
-          <div><dt>{text("tin")}</dt><dd>{client.tin ?? "—"}</dd></div>
-          <div><dt>{text("notes")}</dt><dd>{client.notes ?? "—"}</dd></div>
-          {canReadFinancial && (
-            <div><dt>{text("creditLimit")}</dt><dd>{client.creditLimit ?? "0.00"} ETB</dd></div>
-          )}
-        </dl>
-      </section>
-
-      <section className="content-card">
-        <div className="card-heading">
-          <div><h3>{text("orderHistory")}</h3><p>{client.orders.length}</p></div>
-        </div>
-        {client.orders.length ? (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead><tr><th>{text("orderNumber")}</th><th>{text("category")}</th><th>{text("status")}</th><th>{text("deadline")}</th><th /></tr></thead>
-              <tbody>
-                {client.orders.map((order) => (
-                  <tr key={order.id}>
-                    <td><Link className="table-primary-link" to={`/orders/${order.id}`}>{order.orderNumber}</Link></td>
-                    <td>{order.category.replace(/_/g, " ")}</td>
-                    <td><span className={`status-badge status-${order.status.toLowerCase()}`}>{order.status.replace(/_/g, " ")}</span></td>
-                    <td>{order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</td>
-                    <td><Link className="icon-link" to={`/orders/${order.id}`} aria-label={`${order.orderNumber} details`}><ArrowUpRight size={17} /></Link></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {activeTab === "orders" && (
+        <section className="content-card">
+          <div className="card-heading">
+            <div><h3>{text("orderHistory")}</h3><p>{client.orders.length}</p></div>
           </div>
-        ) : <p className="state-message">{text("noClientOrders")}</p>}
-      </section>
+          {client.orders.length ? (
+            <>
+              <div className="table-scroll desktop-table-wrap">
+                <table className="data-table">
+                  <thead><tr><th>{text("orderNumber")}</th><th>{text("category")}</th><th>{text("status")}</th><th>{text("deadline")}</th><th /></tr></thead>
+                  <tbody>
+                    {client.orders.map((order) => (
+                      <tr key={order.id}>
+                        <td><Link className="table-primary-link" to={`/orders/${order.id}`}>{order.orderNumber}</Link></td>
+                        <td>{order.category.replace(/_/g, " ")}</td>
+                        <td><StatusBadge label={order.status.replace(/_/g, " ")} /></td>
+                        <td>{order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</td>
+                        <td><Link className="icon-link" to={`/orders/${order.id}`} aria-label={`${order.orderNumber} details`}><ArrowUpRight size={17} /></Link></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mobile-summary-list">
+                {client.orders.map((order) => (
+                  <Link className="mobile-summary-card" key={`mobile-order-${order.id}`} to={`/orders/${order.id}`}>
+                    <div className="mobile-summary-top">
+                      <strong>{order.orderNumber}</strong>
+                      <StatusBadge label={order.status.replace(/_/g, " ")} />
+                    </div>
+                    <div className="mobile-summary-meta">
+                      <span>{order.category.replace(/_/g, " ")}</span>
+                      <span>{order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </>
+          ) : <p className="state-message">{text("noClientOrders")}</p>}
+        </section>
+      )}
 
-      {canReadStatement && (
+      {activeTab === "statement" && canReadStatement && (
         <section className="content-card">
           <div className="card-heading">
             <div>
@@ -369,8 +424,6 @@ export function ClientDetailPage({ language }: { language: Language }) {
                         <th>{text("total")}</th>
                         <th>{text("totalSettled")}</th>
                         <th>{text("balanceDue")}</th>
-                        <th>{text("issuedAt")}</th>
-                        <th>{text("dueAt")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -382,8 +435,6 @@ export function ClientDetailPage({ language }: { language: Language }) {
                           <td>{invoice.amount} ETB</td>
                           <td>{invoice.settledAmount} ETB</td>
                           <td>{invoice.balanceDue} ETB</td>
-                          <td>{formatDateForUser(invoice.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN")}</td>
-                          <td>{invoice.dueAt ? formatDateForUser(invoice.dueAt, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}</td>
                         </tr>
                       ))}
                     </tbody>

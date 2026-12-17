@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, Edit3, Plus, Search, ShieldCheck, UserCog } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Edit3, Plus, Search, UserCog } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
+import { ActionDrawer } from "../../components/ui/ActionDrawer";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import { ApiError, apiClient } from "../../lib/api";
 import { roleIds, type RoleId } from "../../lib/roles";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
@@ -287,25 +290,105 @@ export function UserManagementPage({ language }: { language: Language }) {
 
   return (
     <div className="page-stack user-management-page">
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("managementGroup")}</p>
-          <h2>{text("userManagement")}</h2>
-          <p>{text("userManagementDescription")}</p>
-        </div>
-        {canCreate && (
-          <button className="primary-button" type="button" onClick={openCreateForm}>
-            <Plus size={17} aria-hidden="true" />{text("createUser")}
-          </button>
-        )}
-      </div>
+      <PageHeader
+        eyebrow={text("managementGroup")}
+        title={text("userManagement")}
+        subtitle={text("userManagementDescription")}
+        primaryAction={
+          canCreate ? (
+            <button className="primary-button" type="button" onClick={openCreateForm}>
+              <Plus size={17} aria-hidden="true" /> {text("createUser")}
+            </button>
+          ) : undefined
+        }
+      />
+
+      <ActionDrawer
+        open={formOpen}
+        title={text(editingId ? "editUser" : "createUser")}
+        subtitle={text(editingId ? "editUserHelp" : "createUserHelp")}
+        closeLabel={text("closeDialog")}
+        onClose={() => {
+          setFormOpen(false);
+          setEditingId(null);
+          saveMutation.reset();
+          setValidationMessage(null);
+        }}
+      >
+        <form className="data-form" onSubmit={submitForm}>
+          <div className="form-grid">
+            <label>
+              <span>{text("fullName")}</span>
+              <input required minLength={2} maxLength={160} autoComplete="name" value={form.fullName} onChange={(event) => setForm((current) => ({ ...current, fullName: event.target.value }))} />
+            </label>
+            <label>
+              <span>{text("username")}</span>
+              <input required minLength={3} maxLength={64} disabled={Boolean(editingId)} autoComplete="username" value={form.username} onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))} />
+            </label>
+            <label>
+              <span>{text("phone")}</span>
+              <input type="tel" maxLength={32} autoComplete="tel" placeholder="09XXXXXXXX / +2519XXXXXXXX" value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} />
+            </label>
+            <label>
+              <span>{text("role")}</span>
+              <select required disabled={editingSelf} value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as RoleId }))}>
+                {roleOptions.map((role) => <option key={role} value={role}>{text(roleLabelKeys[role])}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>{text("assignedFloor")}</span>
+              <input value={text(selectedFloor === "OFFICE" ? "office" : selectedFloor === "PRINTING" ? "printing" : "garment")} readOnly aria-readonly="true" />
+            </label>
+            <label>
+              <span>{editingId ? text("newPassword") : text("initialPassword")}</span>
+              <input
+                required={!editingId}
+                type="password"
+                minLength={14}
+                maxLength={128}
+                autoComplete="new-password"
+                value={form.password}
+                onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
+              />
+            </label>
+            <label>
+              <span>{text("confirmPassword")}</span>
+              <input
+                required={!editingId || Boolean(form.password)}
+                type="password"
+                minLength={14}
+                maxLength={128}
+                autoComplete="new-password"
+                value={form.confirmPassword}
+                onChange={(event) => setForm((current) => ({ ...current, confirmPassword: event.target.value }))}
+              />
+            </label>
+          </div>
+          <p className="form-note">{text("passwordRequirements")}</p>
+          <p className="form-note">{text("roleFloorHelp")}</p>
+          {editingId && (
+            <label className="user-active-toggle">
+              <input type="checkbox" checked={form.isActive} disabled={editingSelf || !canDeactivate} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))} />
+              <span>{text("accountStatus")}: {text(form.isActive ? "active" : "inactive")}</span>
+            </label>
+          )}
+          {editingSelf && <p className="form-note">{text("selfAccountWarning")}</p>}
+          {mutationError && <p className="inline-error" role="alert">{mutationError}</p>}
+          {validationMessage && <p className="inline-error" role="alert">{validationMessage}</p>}
+          <div className="form-actions">
+            <button className="secondary-button" type="button" onClick={() => { setFormOpen(false); setEditingId(null); saveMutation.reset(); setValidationMessage(null); }}>{text("cancel")}</button>
+            <button className="primary-button" type="submit" disabled={saveMutation.isPending || (Boolean(editingId) && !canUpdate)}>
+              {saveMutation.isPending ? text("saving") : text(editingId ? "updateAccount" : "createAccount")}
+            </button>
+          </div>
+        </form>
+      </ActionDrawer>
 
       <section className="content-card user-management-card">
         <div className="card-heading">
           <div>
             <h3>{text("staffAccounts")}</h3>
             <p>{text("staffAccountsHelp")}</p>
-            <p className="form-note">{text("userRoleScopeHelp")}</p>
           </div>
           <span className="user-count"><UserCog size={15} aria-hidden="true" />{usersQuery.data?.pagination.total ?? 0}</span>
         </div>
@@ -345,85 +428,6 @@ export function UserManagementPage({ language }: { language: Language }) {
 
         {successMessage && <p className="user-success-message" role="status"><Check size={15} />{successMessage}</p>}
 
-        {formOpen && (
-          <section className="user-editor-panel" aria-labelledby="user-editor-title">
-            <div className="card-heading">
-              <div>
-                <h3 id="user-editor-title">{text(editingId ? "editUser" : "createUser")}</h3>
-                <p>{text(editingId ? "editUserHelp" : "createUserHelp")}</p>
-              </div>
-              <ShieldCheck size={20} aria-hidden="true" />
-            </div>
-            <form className="data-form" onSubmit={submitForm}>
-              <div className="form-grid">
-                <label>
-                  <span>{text("fullName")}</span>
-                  <input required minLength={2} maxLength={160} autoComplete="name" value={form.fullName} onChange={(event) => setForm((current) => ({ ...current, fullName: event.target.value }))} />
-                </label>
-                <label>
-                  <span>{text("username")}</span>
-                  <input required minLength={3} maxLength={64} disabled={Boolean(editingId)} autoComplete="username" value={form.username} onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))} />
-                </label>
-                <label>
-                  <span>{text("phone")}</span>
-                  <input type="tel" maxLength={32} autoComplete="tel" placeholder="09XXXXXXXX / +2519XXXXXXXX" value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} />
-                </label>
-                <label>
-                  <span>{text("role")}</span>
-                  <select required disabled={editingSelf} value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as RoleId }))}>
-                    {roleOptions.map((role) => <option key={role} value={role}>{text(roleLabelKeys[role])}</option>)}
-                  </select>
-                </label>
-                <label>
-                  <span>{text("assignedFloor")}</span>
-                  <input value={text(selectedFloor === "OFFICE" ? "office" : selectedFloor === "PRINTING" ? "printing" : "garment")} readOnly aria-readonly="true" />
-                </label>
-                <label>
-                  <span>{editingId ? text("newPassword") : text("initialPassword")}</span>
-                  <input
-                    required={!editingId}
-                    type="password"
-                    minLength={14}
-                    maxLength={128}
-                    autoComplete="new-password"
-                    value={form.password}
-                    onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
-                  />
-                </label>
-                <label>
-                  <span>{text("confirmPassword")}</span>
-                  <input
-                    required={!editingId || Boolean(form.password)}
-                    type="password"
-                    minLength={14}
-                    maxLength={128}
-                    autoComplete="new-password"
-                    value={form.confirmPassword}
-                    onChange={(event) => setForm((current) => ({ ...current, confirmPassword: event.target.value }))}
-                  />
-                </label>
-              </div>
-              <p className="form-note">{text("passwordRequirements")}</p>
-              <p className="form-note">{text("roleFloorHelp")}</p>
-              {editingId && (
-                <label className="user-active-toggle">
-                  <input type="checkbox" checked={form.isActive} disabled={editingSelf || !canDeactivate} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))} />
-                  <span>{text("accountStatus")}: {text(form.isActive ? "active" : "inactive")}</span>
-                </label>
-              )}
-              {editingSelf && <p className="form-note">{text("selfAccountWarning")}</p>}
-              {mutationError && <p className="inline-error" role="alert">{mutationError}</p>}
-              {validationMessage && <p className="inline-error" role="alert">{validationMessage}</p>}
-              <div className="form-actions">
-                <button className="secondary-button" type="button" onClick={() => { setFormOpen(false); setEditingId(null); saveMutation.reset(); setValidationMessage(null); }}>{text("cancel")}</button>
-                <button className="primary-button" type="submit" disabled={saveMutation.isPending || (Boolean(editingId) && !canUpdate)}>
-                  {saveMutation.isPending ? text("saving") : text(editingId ? "updateAccount" : "createAccount")}
-                </button>
-              </div>
-            </form>
-          </section>
-        )}
-
         {usersQuery.isPending ? (
           <p className="state-message">{text("loading")}</p>
         ) : queryError ? (
@@ -433,15 +437,13 @@ export function UserManagementPage({ language }: { language: Language }) {
           </div>
         ) : usersQuery.data?.data.length ? (
           <>
-            <div className="table-scroll">
+            <div className="table-scroll desktop-table-wrap">
               <table className="data-table user-table">
                 <thead>
                   <tr>
                     <th>{text("fullName")}</th>
-                    <th>{text("username")}</th>
                     <th>{text("role")}</th>
                     <th>{text("assignedFloor")}</th>
-                    <th>{text("phone")}</th>
                     <th>{text("accountStatus")}</th>
                     {canUpdate && <th>{text("actions")}</th>}
                   </tr>
@@ -449,12 +451,19 @@ export function UserManagementPage({ language }: { language: Language }) {
                 <tbody>
                   {usersQuery.data.data.map((staff) => (
                     <tr key={staff.id}>
-                      <td className="user-name-cell">{staff.fullName}</td>
-                      <td><code>{staff.username}</code></td>
+                      <td className="user-name-cell">
+                        <strong>{staff.fullName}</strong>
+                        <small className="table-subline"><code>{staff.username}</code>{staff.phone ? ` · ${staff.phone}` : ""}</small>
+                      </td>
                       <td>{text(roleLabelKeys[staff.role])}</td>
                       <td>{text(staff.floorScope === "OFFICE" ? "office" : staff.floorScope === "PRINTING" ? "printing" : "garment")}</td>
-                      <td>{staff.phone ?? "—"}</td>
-                      <td><span className={`user-status ${staff.isActive ? "is-active" : "is-inactive"}`}>{text(staff.isActive ? "active" : "inactive")}</span></td>
+                      <td>
+                        <StatusBadge
+                          label={text(staff.isActive ? "active" : "inactive")}
+                          tone={staff.isActive ? "emerald" : "neutral"}
+                          icon={staff.isActive ? "done" : "none"}
+                        />
+                      </td>
                       {canUpdate && (
                         <td>
                           <button className="user-edit-button" type="button" onClick={() => openEditForm(staff)}>
@@ -466,6 +475,31 @@ export function UserManagementPage({ language }: { language: Language }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="mobile-summary-list">
+              {usersQuery.data.data.map((staff) => (
+                <article className="mobile-summary-card" key={`mobile-staff-${staff.id}`}>
+                  <div className="mobile-summary-top">
+                    <div>
+                      <strong>{staff.fullName}</strong>
+                      <small className="table-subline">@{staff.username}{staff.phone ? ` · ${staff.phone}` : ""}</small>
+                    </div>
+                    <StatusBadge
+                      label={text(staff.isActive ? "active" : "inactive")}
+                      tone={staff.isActive ? "emerald" : "neutral"}
+                    />
+                  </div>
+                  <div className="mobile-summary-meta">
+                    <span>{text(roleLabelKeys[staff.role])}</span>
+                    <span>{text(staff.floorScope === "OFFICE" ? "office" : staff.floorScope === "PRINTING" ? "printing" : "garment")}</span>
+                  </div>
+                  {canUpdate && (
+                    <button className="secondary-button" type="button" onClick={() => openEditForm(staff)}>
+                      <Edit3 size={14} aria-hidden="true" /> {text("editUser")}
+                    </button>
+                  )}
+                </article>
+              ))}
             </div>
             <div className="pagination-row">
               <span>{text("pageOf").replace("{page}", String(page)).replace("{total}", String(totalPages))}</span>

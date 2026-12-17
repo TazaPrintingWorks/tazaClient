@@ -1,4 +1,5 @@
 import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
+import { PageHeader } from "../../components/ui/PageHeader";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Bell, CalendarDays, Languages, Link2, Palette, Smartphone } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -259,13 +260,11 @@ export function SettingsPage({
   return (
     <div className="page-stack settings-page">
       <AccountSectionTabs language={language} />
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("personalPreferences")}</p>
-          <h2>{text("settings")}</h2>
-          <p>{text("settingsHelp")}</p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow={text("personalPreferences")}
+        title={text("settings")}
+        subtitle={text("settingsHelp")}
+      />
 
       {error && <p className="form-feedback error" role="alert">{error}</p>}
       {message && <p className="form-feedback success" role="status">{message}</p>}

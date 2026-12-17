@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiClient } from "../../lib/api";
 import { useSession } from "../../auth/SessionContext";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import { formatDateForUser } from "../../lib/dateFormat";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 
@@ -45,6 +47,7 @@ export function DesignQueuePage({ language }: { language: Language }) {
   const { user } = useSession();
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<"list" | "board">("list");
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const text = (key: TranslationKey) => translate(language, key);
   const queueQuery = useQuery({
     queryKey: ["design-queue"],
@@ -83,32 +86,56 @@ export function DesignQueuePage({ language }: { language: Language }) {
     );
   }
 
-  const items = queueQuery.data?.data ?? [];
+  const allItems = queueQuery.data?.data ?? [];
+  const items = statusFilter === "ALL"
+    ? allItems
+    : allItems.filter((item) => item.status === statusFilter);
+
   return (
     <div className="page-stack design-queue-page">
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("designQueue")}</p>
-          <h2>{text("designQueue")}</h2>
-          <p>{text("designQueueDescription")}</p>
+      <PageHeader
+        eyebrow={text("productionGroup")}
+        title={text("designQueue")}
+        subtitle={text("designQueueDescription")}
+        secondaryActions={(
+          <div className="view-toggle-group" role="group" aria-label={text("designQueue")}>
+            <button
+              className={viewMode === "list" ? "active" : ""}
+              type="button"
+              onClick={() => setViewMode("list")}
+            >
+              <List size={15} /> {text("listView")}
+            </button>
+            <button
+              className={viewMode === "board" ? "active" : ""}
+              type="button"
+              onClick={() => setViewMode("board")}
+            >
+              <Columns3 size={15} /> {text("kanbanView")}
+            </button>
+          </div>
+        )}
+      />
+
+      {viewMode === "list" && allItems.length > 0 && (
+        <div className="sub-pill-tabs" role="tablist" aria-label={text("designQueue")}>
+          {([
+            ["ALL", text("allStatuses")],
+            ["DESIGN_QUEUED", text("statusDesignQueued")],
+            ["DESIGN_IN_PROGRESS", text("statusDesignInProgress")],
+            ["AWAITING_DESIGN_APPROVAL", text("statusAwaitingDesignApproval")],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`sub-pill-tab${statusFilter === key ? " active" : ""}`}
+              onClick={() => setStatusFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="order-view-toggle" role="group" aria-label={text("designQueue")}>
-          <button
-            className={viewMode === "list" ? "primary-button" : "secondary-button"}
-            type="button"
-            onClick={() => setViewMode("list")}
-          >
-            <List size={15} /> {text("listView")}
-          </button>
-          <button
-            className={viewMode === "board" ? "primary-button" : "secondary-button"}
-            type="button"
-            onClick={() => setViewMode("board")}
-          >
-            <Columns3 size={15} /> {text("kanbanView")}
-          </button>
-        </div>
-      </div>
+      )}
 
       {claimMutation.error && (
         <p className="inline-error" role="alert">
@@ -120,7 +147,7 @@ export function DesignQueuePage({ language }: { language: Language }) {
         viewMode === "board" ? (
           <div className="order-kanban-board">
             {designColumns.map((status) => {
-              const columnItems = items.filter((item) => item.status === status);
+              const columnItems = allItems.filter((item) => item.status === status);
               return (
                 <section className="order-kanban-column" key={status}>
                   <div className="order-kanban-column-header">
@@ -141,15 +168,19 @@ export function DesignQueuePage({ language }: { language: Language }) {
                           {text("deadline")}: {formatDateForUser(item.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")}
                         </small>
                       )}
-                      {item.canClaim && (
+                      {item.canClaim ? (
                         <button
-                          className="secondary-button"
+                          className="primary-button"
                           type="button"
                           disabled={claimMutation.isPending}
                           onClick={() => claimMutation.mutate(item.id)}
                         >
                           {claimMutation.isPending ? text("claimingDesign") : text("claimDesignWork")}
                         </button>
+                      ) : (
+                        <Link className="secondary-button" to={`/orders/${encodeURIComponent(item.id)}`}>
+                          {text("openActionLabel")} <ArrowUpRight size={14} />
+                        </Link>
                       )}
                     </article>
                   ))}
@@ -167,12 +198,10 @@ export function DesignQueuePage({ language }: { language: Language }) {
                     <strong>{item.orderNumber} · {item.client.name}</strong>
                   </Link>
                   <small>
-                    {text(queueStatusLabels[item.status] ?? "status")} · {item.designer?.fullName ?? text("designerNotAssigned")}
+                    {item.designer?.fullName ?? text("designerNotAssigned")}
                     {typeof item.designRevisions === "number" && item.designRevisions > 0 ? ` · ${text("designRevisions")} ${item.designRevisions}` : ""}
+                    {item.latestProof ? ` · v${item.latestProof.version} (${item.latestProof.originalName})` : ""}
                   </small>
-                  {item.latestProof && (
-                    <small>{text("fileVersion")} {item.latestProof.version} · {item.latestProof.originalName}</small>
-                  )}
                   {item.pendingApproval && (
                     <small className={item.pendingApproval.isStalled ? "approval-warning" : "design-queue-pending"}>
                       {item.pendingApproval.isStalled && <Clock3 size={13} />}
@@ -180,6 +209,7 @@ export function DesignQueuePage({ language }: { language: Language }) {
                     </small>
                   )}
                 </span>
+                <StatusBadge label={text(queueStatusLabels[item.status] ?? "status")} />
                 <span className="design-queue-deadline">
                   {item.deliveryDeadline
                     ? formatDateForUser(item.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")
@@ -187,7 +217,7 @@ export function DesignQueuePage({ language }: { language: Language }) {
                 </span>
                 {item.canClaim ? (
                   <button
-                    className="secondary-button"
+                    className="primary-button"
                     type="button"
                     disabled={claimMutation.isPending}
                     onClick={() => claimMutation.mutate(item.id)}
@@ -195,8 +225,8 @@ export function DesignQueuePage({ language }: { language: Language }) {
                     {claimMutation.isPending ? text("claimingDesign") : text("claimDesignWork")}
                   </button>
                 ) : (
-                  <Link to={`/orders/${encodeURIComponent(item.id)}`} aria-label={item.orderNumber}>
-                    <ArrowUpRight size={16} />
+                  <Link className="secondary-button" to={`/orders/${encodeURIComponent(item.id)}`}>
+                    {text("openActionLabel")} <ArrowUpRight size={15} />
                   </Link>
                 )}
               </div>

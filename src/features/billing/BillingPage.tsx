@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FilePlus2, Printer, RotateCcw, Send, ShieldCheck } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
+import { ActionDrawer } from "../../components/ui/ActionDrawer";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import { ApiError, apiClient, openProtectedFile, uploadBinaryFile } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 import { formatDateForUser } from "../../lib/dateFormat";
@@ -159,7 +163,7 @@ export function BillingPage({ language }: { language: Language }) {
   const canManage = user?.permissions.includes("billing:manage") ?? false;
   const isManager = user?.role === "FIRST_MANAGER" || user?.role === "SECOND_MANAGER";
   const canAuthorizeCredit = user?.permissions.includes("billing:credit:approve") ?? false;
-  const [activeTab, setActiveTab] = useState<"invoices" | "deliveries" | "credit" | "cancelled">("invoices");
+  const [activeTab, setActiveTab] = useState<"invoices" | "payments" | "cheques" | "deliveries" | "credit" | "cancelled">("invoices");
   const [printDeliveryId, setPrintDeliveryId] = useState<string | null>(null);
   const [printPayment, setPrintPayment] = useState<(InvoicePayment & {
     invoiceNumber: string;
@@ -167,6 +171,12 @@ export function BillingPage({ language }: { language: Language }) {
     clientName: string;
     chequeStatus: string;
   }) | null>(null);
+  const [issueTarget, setIssueTarget] = useState<{ order: BillingOrder; kind: "DEPOSIT" | "FINAL" } | null>(null);
+  const [paymentTarget, setPaymentTarget] = useState<Invoice | null>(null);
+  const [creditTarget, setCreditTarget] = useState<BillingOrder | null>(null);
+  const [deliveryTarget, setDeliveryTarget] = useState<BillingOrder | null>(null);
+  const [settlementTarget, setSettlementTarget] = useState<NonNullable<BillingOverview["cancelledOrders"]>[number] | null>(null);
+
   const overviewQuery = useQuery({
     queryKey: ["billing", "overview"],
     queryFn: () => apiClient.request<{ data: BillingOverview }>("/billing/overview"),
@@ -206,6 +216,11 @@ export function BillingPage({ language }: { language: Language }) {
     })))
     .sort((left, right) => right.receivedAt.localeCompare(left.receivedAt))
     .slice(0, 50);
+  const chequePayments = paymentHistory.filter((payment) => payment.cheque !== null);
+  const chequesInTransit = chequePayments.filter(
+    (payment) => payment.chequeStatus === "RECEIVED" || payment.chequeStatus === "DEPOSITED",
+  );
+  const overdueInvoices = openInvoices.filter((invoice) => invoice.agingDays > 30);
   const ordersForDeposit = overview.orders.filter((order) =>
     ["DEPOSIT_PENDING", "DESIGN_QUEUED", "DESIGN_IN_PROGRESS", "AWAITING_DESIGN_APPROVAL",
       "DESIGN_APPROVED", "SAMPLE_PRODUCTION", "AWAITING_SAMPLE_APPROVAL", "SAMPLE_APPROVED",
@@ -217,29 +232,45 @@ export function BillingPage({ language }: { language: Language }) {
     ["MASS_PRODUCTION", "PRODUCTION_COMPLETED"].includes(order.status) &&
     !overview.invoices.some((invoice) => invoice.orderId === order.id && invoice.kind === "FINAL"),
   );
+  const deliveryQueue = overview.orders.filter(
+    (order) => order.status === "PRODUCTION_COMPLETED" || order.status === "READY_FOR_DELIVERY",
+  );
+  const creditQueue = overview.orders.filter(
+    (order) => order.status !== "CANCELLED" && order.status !== "DELIVERED_AND_CLOSED",
+  );
 
   return (
     <div className="page-stack billing-page">
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{translate(language, "operations")}</p>
-          <h2>{text("Billing and delivery", "ክፍያ እና ርክክብ")}</h2>
-          <p>{text("Issue invoices, record collections, manage cheque status, and capture signed deliveries.", "ደረሰኞችን ያዘጋጁ፣ ክፍያዎችን ይመዝግቡ፣ ቼኮችን ያስተዳድሩ እና ፊርማ ያለው ርክክብ ይመዝግቡ።")}</p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow={translate(language, "operations")}
+        title={text("Billing and delivery", "ክፍያ እና ርክክብ")}
+        subtitle={text("Issue invoices, record collections, manage cheque status, and capture signed deliveries.", "ደረሰኞችን ያዘጋጁ፣ ክፍያዎችን ይመዝግቡ፣ ቼኮችን ያስተዳድሩ እና ፊርማ ያለው ርክክብ ይመዝግቡ።")}
+        primaryAction={
+          canManage && openInvoices[0] ? (
+            <button type="button" className="primary-button" onClick={() => setPaymentTarget(openInvoices[0])}>
+              {text("Record payment", "ክፍያ መዝግብ")}
+            </button>
+          ) : undefined
+        }
+      />
 
-      <section className="billing-aging-grid" aria-label={text("Receivable aging", "የተቀባይ እድሜ")}>
-        {[
-          [text("0–30 days", "0–30 ቀናት"), overview.aging.current],
-          [text("31–60 days", "31–60 ቀናት"), overview.aging.days31To60],
-          [text("61–90 days", "61–90 ቀናት"), overview.aging.days61To90],
-          [text("Over 90 days", "ከ90 ቀናት በላይ"), overview.aging.over90],
-        ].map(([label, amount]) => (
-          <article className="content-card billing-aging-card" key={label}>
-            <span>{label}</span>
-            <strong>{money(amount)}</strong>
-          </article>
-        ))}
+      <section className="billing-aging-grid" aria-label={text("Billing summary", "የክፍያ ማጠቃለያ")}>
+        <article className="content-card billing-aging-card">
+          <span>{translate(language, "uninvoicedCompletions")}</span>
+          <strong>{ordersForFinal.length}</strong>
+        </article>
+        <article className="content-card billing-aging-card">
+          <span>{translate(language, "pendingDepositInvoices")}</span>
+          <strong>{ordersForDeposit.length}</strong>
+        </article>
+        <article className="content-card billing-aging-card">
+          <span>{translate(language, "chequesInTransit")}</span>
+          <strong>{chequesInTransit.length}</strong>
+        </article>
+        <article className="content-card billing-aging-card">
+          <span>{translate(language, "overdueInvoices")}</span>
+          <strong>{overdueInvoices.length}</strong>
+        </article>
       </section>
 
       <div className="order-section-tabs" role="tablist" aria-label={text("Billing sections", "የክፍያ ክፍሎች")}>
@@ -250,7 +281,25 @@ export function BillingPage({ language }: { language: Language }) {
           className={`order-section-tab${activeTab === "invoices" ? " active" : ""}`}
           onClick={() => setActiveTab("invoices")}
         >
-          {text("Invoices & payments", "ደረሰኞች እና ክፍያዎች")} ({openInvoices.length})
+          {text("Invoices", "ደረሰኞች")} ({openInvoices.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "payments"}
+          className={`order-section-tab${activeTab === "payments" ? " active" : ""}`}
+          onClick={() => setActiveTab("payments")}
+        >
+          {text("Payments", "ክፍያዎች")} ({paymentHistory.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "cheques"}
+          className={`order-section-tab${activeTab === "cheques" ? " active" : ""}`}
+          onClick={() => setActiveTab("cheques")}
+        >
+          {text("Cheques", "ቼኮች")} ({chequesInTransit.length})
         </button>
         <button
           type="button"
@@ -259,7 +308,7 @@ export function BillingPage({ language }: { language: Language }) {
           className={`order-section-tab${activeTab === "deliveries" ? " active" : ""}`}
           onClick={() => setActiveTab("deliveries")}
         >
-          {text("Deliveries", "ርክክቦች")} ({overview.orders.filter((o) => o.status === "PRODUCTION_COMPLETED" || o.status === "READY_FOR_DELIVERY").length})
+          {text("Deliveries", "ርክክቦች")} ({deliveryQueue.length})
         </button>
         {canAuthorizeCredit && (
           <button
@@ -269,7 +318,7 @@ export function BillingPage({ language }: { language: Language }) {
             className={`order-section-tab${activeTab === "credit" ? " active" : ""}`}
             onClick={() => setActiveTab("credit")}
           >
-            {text("Credit approvals", "የብድር ፈቃድ")}
+            {text("Receivables / Credit", "ብድር እና ቀሪ ሂሳብ")}
           </button>
         )}
         {overview.cancelledOrders && overview.cancelledOrders.length > 0 && (
@@ -280,7 +329,7 @@ export function BillingPage({ language }: { language: Language }) {
             className={`order-section-tab${activeTab === "cancelled" ? " active" : ""}`}
             onClick={() => setActiveTab("cancelled")}
           >
-            {text("Cancelled settlements", "የተሰረዙ ትዕዛዞች")} ({overview.cancelledOrders.length})
+            {text("Settlements", "የተሰረዙ ውሳኔ")} ({overview.cancelledOrders.length})
           </button>
         )}
       </div>
@@ -290,15 +339,41 @@ export function BillingPage({ language }: { language: Language }) {
           {canManage && (ordersForDeposit.length > 0 || ordersForFinal.length > 0) && (
             <section className="content-card billing-section">
               <div className="card-heading">
-                <FilePlus2 size={18} />
-                <h3>{text("Issue invoices", "ደረሰኞችን ያዘጋጁ")}</h3>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <FilePlus2 size={18} />
+                  <h3>{text("Orders ready to invoice", "ደረሰኝ የሚቆረጥላቸው ትዕዛዞች")}</h3>
+                </div>
               </div>
-              <div className="billing-order-list">
+              <div className="compact-action-list">
                 {ordersForDeposit.map((order) => (
-                  <IssueInvoiceForm key={`${order.id}-deposit`} order={order} kind="DEPOSIT" language={language} onSuccess={invalidate} />
+                  <div className="billing-draft-row" key={`${order.id}-deposit`}>
+                    <span>
+                      <strong>{order.orderNumber}</strong> · {order.client.name} ·{" "}
+                      <StatusBadge label={text("Deposit invoice", "ቅድመ ክፍያ ደረሰኝ")} tone="amber" icon="clock" />
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => setIssueTarget({ order, kind: "DEPOSIT" })}
+                    >
+                      {text("Issue invoice", "ደረሰኝ ያዘጋጁ")}
+                    </button>
+                  </div>
                 ))}
                 {ordersForFinal.map((order) => (
-                  <IssueInvoiceForm key={`${order.id}-final`} order={order} kind="FINAL" language={language} onSuccess={invalidate} />
+                  <div className="billing-draft-row" key={`${order.id}-final`}>
+                    <span>
+                      <strong>{order.orderNumber}</strong> · {order.client.name} ·{" "}
+                      <StatusBadge label={text("Final invoice", "የመጨረሻ ደረሰኝ")} tone="slate" icon="clock" />
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => setIssueTarget({ order, kind: "FINAL" })}
+                    >
+                      {text("Issue invoice", "ደረሰኝ ያዘጋጁ")}
+                    </button>
+                  </div>
                 ))}
               </div>
             </section>
@@ -306,75 +381,290 @@ export function BillingPage({ language }: { language: Language }) {
 
           <section className="content-card billing-section">
             <div className="card-heading">
-              <ShieldCheck size={18} />
-              <h3>{text("Receivables", "የሚቀበሉ ክፍያዎች")}</h3>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <ShieldCheck size={18} />
+                <h3>{text("Outstanding invoices", "ያልተከፈሉ ደረሰኞች")}</h3>
+              </div>
+              <small>
+                {text("0–30d", "0–30ቀ")}: {money(overview.aging.current)} · {text(">30d", ">30ቀ")}:{" "}
+                {money((Number(overview.aging.days31To60) + Number(overview.aging.days61To90) + Number(overview.aging.over90)).toFixed(2))}
+              </small>
             </div>
             {openInvoices.length === 0 ? (
               <p className="billing-empty">{text("No outstanding invoices.", "ያልተከፈሉ ደረሰኞች የሉም።")}</p>
             ) : (
-              <div className="billing-invoice-list">
-                {openInvoices.map((invoice) => (
-                  <InvoiceCard key={invoice.id} invoice={invoice} canManage={canManage} language={language} onSuccess={invalidate} />
-                ))}
-              </div>
+              <>
+                <div className="table-scroll desktop-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{translate(language, "invoiceNumber")}</th>
+                        <th>{translate(language, "orderNumber")} / {translate(language, "client")}</th>
+                        <th>{translate(language, "invoiceKind")}</th>
+                        <th>{text("Balance due", "ቀሪ ክፍያ")}</th>
+                        <th>{text("Aging", "እድሜ")}</th>
+                        <th>{translate(language, "actions")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {openInvoices.map((invoice) => (
+                        <tr key={invoice.id}>
+                          <td><strong>{invoice.invoiceNumber}</strong></td>
+                          <td>
+                            <span>{invoice.orderNumber}</span>
+                            <small className="table-subline">{invoice.clientName}</small>
+                          </td>
+                          <td>
+                            <StatusBadge
+                              label={invoice.kind === "DEPOSIT" ? text("Deposit", "ቅድመ ክፍያ") : text("Final", "የመጨረሻ")}
+                              tone="slate"
+                            />
+                          </td>
+                          <td><strong>{money(invoice.balanceDue)}</strong></td>
+                          <td>
+                            <StatusBadge
+                              label={`${invoice.agingDays} ${text("days", "ቀናት")}`}
+                              tone={invoice.agingDays > 30 ? "crimson" : invoice.agingDays > 15 ? "amber" : "neutral"}
+                              icon={invoice.agingDays > 30 ? "warning" : "none"}
+                            />
+                          </td>
+                          <td>
+                            {canManage && Number(invoice.availableToCollect) > 0 && (
+                              <button type="button" className="primary-button" onClick={() => setPaymentTarget(invoice)}>
+                                {text("Record payment", "ክፍያ መዝግብ")}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mobile-summary-list">
+                  {openInvoices.map((invoice) => (
+                    <article className="mobile-summary-card" key={`mobile-inv-${invoice.id}`}>
+                      <div className="mobile-summary-top">
+                        <div>
+                          <strong>{invoice.invoiceNumber} · {invoice.orderNumber}</strong>
+                          <small className="table-subline">{invoice.clientName}</small>
+                        </div>
+                        <StatusBadge
+                          label={`${invoice.agingDays} ${text("days", "ቀናት")}`}
+                          tone={invoice.agingDays > 30 ? "crimson" : "neutral"}
+                        />
+                      </div>
+                      <div className="mobile-summary-meta">
+                        <span>{money(invoice.balanceDue)}</span>
+                        <span>{invoice.kind === "DEPOSIT" ? text("Deposit", "ቅድመ ክፍያ") : text("Final", "የመጨረሻ")}</span>
+                      </div>
+                      {canManage && Number(invoice.availableToCollect) > 0 && (
+                        <button type="button" className="primary-button" onClick={() => setPaymentTarget(invoice)}>
+                          {text("Record payment", "ክፍያ መዝግብ")}
+                        </button>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              </>
             )}
           </section>
-
-          <section className="content-card billing-section">
-            <div className="card-heading">
-              <RotateCcw size={18} />
-              <h3>{text("Recent payment and cheque history", "የቅርብ የክፍያ እና ቼክ ታሪክ")}</h3>
-            </div>
-            {paymentHistory.length === 0 ? (
-              <p className="billing-empty">{text("No payments have been recorded.", "እስካሁን ክፍያ አልተመዘገበም።")}</p>
-            ) : paymentHistory.map((payment) => (
-              <div className="billing-payment-row" key={payment.id}>
-                <div>
-                  <strong>{money(payment.amount)} · {payment.method.replace(/_/g, " ")}</strong>
-                  <span>{payment.orderNumber} · {payment.clientName} · {payment.invoiceNumber}</span>
-                  <small>
-                    {payment.cheque
-                      ? `${text("Cheque", "ቼክ")} ${payment.cheque.chequeNumber} · ${payment.chequeStatus.replace(/_/g, " ")}`
-                      : payment.reference ?? text("No reference", "ማጣቀሻ የለም")}
-                    {payment.fiscalReceiptNumber ? ` · ${text("Receipt #", "የደረሰኝ ቁጥር")} ${payment.fiscalReceiptNumber}` : ""}
-                    {payment.vatAmount ? ` · ${text("VAT", "ተ.እ.ታ")} ${money(payment.vatAmount)}` : ""}
-                    {payment.withholdingAmount ? ` · ${text("WHT", "ቅድመ ግብር")} ${money(payment.withholdingAmount)}` : ""}
-                  </small>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                  <span>{payment.receivedAt.slice(0, 10)}</span>
-                  {payment.receiptUrl && (
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => void openProtectedFile(payment.receiptUrl!, payment.receiptOriginalName ?? undefined)}
-                    >
-                      {text("View receipt", "ደረሰኝ ይመልከቱ")}
-                    </button>
-                  )}
-                  <button className="secondary-button" type="button" onClick={() => setPrintPayment(payment)}>
-                    <Printer size={14} /> {text("Print voucher", "ቫውቸር አትም")}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </section>
         </>
+      )}
+
+      {activeTab === "payments" && (
+        <section className="content-card billing-section">
+          <div className="card-heading">
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <RotateCcw size={18} />
+              <h3>{text("Payment history", "የክፍያ ታሪክ")}</h3>
+            </div>
+          </div>
+          {paymentHistory.length === 0 ? (
+            <p className="billing-empty">{text("No payments have been recorded.", "እስካሁን ክፍያ አልተመዘገበም።")}</p>
+          ) : (
+            <>
+              <div className="table-scroll desktop-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{translate(language, "date")}</th>
+                      <th>{translate(language, "invoiceNumber")} / {translate(language, "client")}</th>
+                      <th>{text("Method", "ዘዴ")}</th>
+                      <th>{text("Amount", "መጠን")}</th>
+                      <th>{text("Receipt / Ref", "ደረሰኝ / ማጣቀሻ")}</th>
+                      <th>{translate(language, "actions")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paymentHistory.map((payment) => (
+                      <tr key={payment.id}>
+                        <td>{payment.receivedAt.slice(0, 10)}</td>
+                        <td>
+                          <strong>{payment.orderNumber} · {payment.invoiceNumber}</strong>
+                          <small className="table-subline">{payment.clientName}</small>
+                        </td>
+                        <td>
+                          <StatusBadge label={payment.method.replace(/_/g, " ")} tone="slate" />
+                        </td>
+                        <td>
+                          <strong>{money(payment.amount)}</strong>
+                          {(payment.vatAmount || payment.withholdingAmount) && (
+                            <small className="table-subline">
+                              {payment.vatAmount ? `${text("VAT", "ተ.እ.ታ")} ${money(payment.vatAmount)}` : ""}
+                              {payment.withholdingAmount ? ` · ${text("WHT", "ቅድመ ግብር")} ${money(payment.withholdingAmount)}` : ""}
+                            </small>
+                          )}
+                        </td>
+                        <td>
+                          <span>{payment.fiscalReceiptNumber ? `#${payment.fiscalReceiptNumber}` : (payment.reference ?? "—")}</span>
+                          {payment.cheque && <small className="table-subline">{payment.cheque.chequeNumber}</small>}
+                        </td>
+                        <td>
+                          <div className="inventory-row-actions">
+                            {payment.receiptUrl && (
+                              <button
+                                className="secondary-button"
+                                type="button"
+                                onClick={() => void openProtectedFile(payment.receiptUrl!, payment.receiptOriginalName ?? undefined)}
+                              >
+                                {text("Receipt", "ደረሰኝ")}
+                              </button>
+                            )}
+                            <button className="secondary-button" type="button" onClick={() => setPrintPayment(payment)}>
+                              <Printer size={14} /> {text("Print voucher", "ቫውቸር")}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mobile-summary-list">
+                {paymentHistory.map((payment) => (
+                  <article className="mobile-summary-card" key={`mobile-pay-${payment.id}`}>
+                    <div className="mobile-summary-top">
+                      <div>
+                        <strong>{money(payment.amount)}</strong>
+                        <small className="table-subline">{payment.orderNumber} · {payment.clientName}</small>
+                      </div>
+                      <StatusBadge label={payment.method.replace(/_/g, " ")} tone="slate" />
+                    </div>
+                    <div className="mobile-summary-meta">
+                      <span>{payment.receivedAt.slice(0, 10)}</span>
+                      <span>{payment.fiscalReceiptNumber ? `#${payment.fiscalReceiptNumber}` : (payment.reference ?? "—")}</span>
+                    </div>
+                    <div className="inventory-row-actions">
+                      {payment.receiptUrl && (
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          onClick={() => void openProtectedFile(payment.receiptUrl!, payment.receiptOriginalName ?? undefined)}
+                        >
+                          {text("Receipt", "ደረሰኝ")}
+                        </button>
+                      )}
+                      <button className="secondary-button" type="button" onClick={() => setPrintPayment(payment)}>
+                        <Printer size={14} /> {text("Print voucher", "ቫውቸር")}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {activeTab === "cheques" && (
+        <section className="content-card billing-section">
+          <div className="card-heading">
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <RotateCcw size={18} />
+              <h3>{text("Cheques", "ቼኮች")}</h3>
+            </div>
+          </div>
+          {chequePayments.length === 0 ? (
+            <p className="billing-empty">{text("No cheque payments recorded.", "የቼክ ክፍያዎች የሉም።")}</p>
+          ) : (
+            <div className="compact-action-list">
+              {chequePayments.map((payment) => (
+                <div className="billing-payment-row" key={`cheque-${payment.id}`}>
+                  <div>
+                    <strong>{payment.cheque!.chequeNumber} · {payment.cheque!.bankName} · {money(payment.amount)}</strong>
+                    <span>{payment.orderNumber} · {payment.clientName} · {payment.invoiceNumber}</span>
+                    <StatusBadge
+                      label={payment.chequeStatus.replace(/_/g, " ")}
+                      tone={
+                        payment.chequeStatus === "CLEARED"
+                          ? "emerald"
+                          : payment.chequeStatus === "BOUNCED"
+                            ? "crimson"
+                            : "amber"
+                      }
+                      icon={payment.chequeStatus === "CLEARED" ? "done" : payment.chequeStatus === "BOUNCED" ? "danger" : "clock"}
+                    />
+                  </div>
+                  {canManage && payment.cheque && !["CLEARED", "BOUNCED"].includes(payment.chequeStatus) && (
+                    <ChequeActions cheque={payment.cheque} language={language} onSuccess={invalidate} />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {activeTab === "credit" && canAuthorizeCredit && (
         <section className="content-card billing-section">
           <div className="card-heading">
-            <ShieldCheck size={18} />
-            <h3>{text("Order credit authorization", "የትዕዛዝ ብድር ፈቃድ")}</h3>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <ShieldCheck size={18} />
+              <h3>{text("Order credit authorization", "የትዕዛዝ ብድር ፈቃድ")}</h3>
+            </div>
           </div>
-          <div className="billing-order-list">
-            {overview.orders
-              .filter((order) => order.status !== "CANCELLED" && order.status !== "DELIVERED_AND_CLOSED")
-              .map((order) => (
-                <CreditAuthorizationForm key={order.id} order={order} language={language} onSuccess={invalidate} />
-              ))}
-          </div>
+          <section className="billing-aging-grid" aria-label={text("Receivable aging", "የተቀባይ እድሜ")}>
+            {[
+              [text("0–30 days", "0–30 ቀናት"), overview.aging.current],
+              [text("31–60 days", "31–60 ቀናት"), overview.aging.days31To60],
+              [text("61–90 days", "61–90 ቀናት"), overview.aging.days61To90],
+              [text("Over 90 days", "ከ90 ቀናት በላይ"), overview.aging.over90],
+            ].map(([label, amount]) => (
+              <article className="content-card billing-aging-card" key={label}>
+                <span>{label}</span>
+                <strong>{money(amount)}</strong>
+              </article>
+            ))}
+          </section>
+          {creditQueue.length === 0 ? (
+            <p className="billing-empty">{text("No active orders eligible for credit.", "ለብድር ፈቃድ የሚቀርቡ ትዕዛዞች የሉም።")}</p>
+          ) : (
+            <div className="compact-action-list">
+              {creditQueue.map((order) => {
+                const activeCredit = order.creditAuthorizations.reduce((total, item) => total + Number(item.amount), 0);
+                return (
+                  <div className="billing-draft-row" key={order.id}>
+                    <div>
+                      <strong>{order.orderNumber} · {order.client.name}</strong>
+                      <small className="table-subline">
+                        {text("Order total", "ጠቅላላ")}: {money(order.totalAmount)} · {text("Credit limit", "የብድር ገደብ")}: {money(order.client.creditLimit)}
+                        {activeCredit > 0 ? ` · ${text("Authorized", "የተፈቀደ")}: ${money(activeCredit.toFixed(2))}` : ""}
+                      </small>
+                    </div>
+                    {activeCredit >= Number(order.totalAmount) ? (
+                      <StatusBadge label={text("Authorized", "የተፈቀደ")} tone="emerald" icon="done" />
+                    ) : Number(order.client.creditLimit) <= 0 ? (
+                      <StatusBadge label={text("No credit limit", "የብድር ገደብ የለም")} tone="neutral" />
+                    ) : (
+                      <button type="button" className="secondary-button" onClick={() => setCreditTarget(order)}>
+                        {text("Authorize credit", "ብድር ፍቀድ")}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
@@ -382,31 +672,36 @@ export function BillingPage({ language }: { language: Language }) {
         <>
           <section className="content-card billing-section">
             <div className="card-heading">
-              <Send size={18} />
-              <h3>{text("Dispatch and signed delivery", "ማድረስ እና የተፈረመ ርክክብ")}</h3>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <Send size={18} />
+                <h3>{text("Dispatch and signed delivery", "ማድረስ እና የተፈረመ ርክክብ")}</h3>
+              </div>
             </div>
-            <div className="billing-order-list">
-              {overview.orders
-                .filter((order) => order.status === "PRODUCTION_COMPLETED" || order.status === "READY_FOR_DELIVERY")
-                .map((order) => (
-                  <DeliveryOrderCard
+            {deliveryQueue.length === 0 ? (
+              <p className="billing-empty">{text("No orders waiting for dispatch.", "ለማድረስ የሚጠባበቁ ትዕዛዞች የሉም።")}</p>
+            ) : (
+              <div className="compact-action-list">
+                {deliveryQueue.map((order) => (
+                  <DeliveryOrderSummaryRow
                     key={order.id}
                     order={order}
                     invoices={overview.invoices.filter((invoice) => invoice.orderId === order.id)}
                     canManage={canManage}
-                    canCloseEarly={canManage && isManager}
                     language={language}
                     onSuccess={invalidate}
-                    onPrint={setPrintDeliveryId}
+                    onOpenDrawer={() => setDeliveryTarget(order)}
                   />
                 ))}
-            </div>
+              </div>
+            )}
           </section>
 
           <section className="content-card billing-section">
             <div className="card-heading">
-              <Printer size={18} />
-              <h3>{text("Recent signed deliveries", "የቅርብ የተፈረሙ ርክክቦች")}</h3>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <Printer size={18} />
+                <h3>{text("Recent signed deliveries", "የቅርብ የተፈረሙ ርክክቦች")}</h3>
+              </div>
             </div>
             {overview.recentDeliveries.length === 0 ? (
               <p className="billing-empty">{text("No completed deliveries yet.", "የተጠናቀቁ ርክክቦች የሉም።")}</p>
@@ -425,10 +720,12 @@ export function BillingPage({ language }: { language: Language }) {
       {activeTab === "cancelled" && overview.cancelledOrders && overview.cancelledOrders.length > 0 && (
         <section className="content-card billing-section">
           <div className="card-heading">
-            <RotateCcw size={18} />
-            <h3>{text("Cancelled order settlements", "የተሰረዙ ትዕዛዞች ክፍያ ውሳኔ")}</h3>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <RotateCcw size={18} />
+              <h3>{text("Cancelled order settlements", "የተሰረዙ ትዕዛዞች ክፍያ ውሳኔ")}</h3>
+            </div>
           </div>
-          <div className="billing-order-list">
+          <div className="compact-action-list">
             {overview.cancelledOrders.map((order) => (
               order.settlement ? (
                 <div className="billing-payment-row" key={order.id}>
@@ -437,20 +734,122 @@ export function BillingPage({ language }: { language: Language }) {
                     <span>{order.settlement.reason}</span>
                     <small>{order.settlement.decidedBy} · {order.settlement.decidedAt.slice(0, 10)}{order.settlement.reference ? ` · ${order.settlement.reference}` : ""}</small>
                   </div>
-                  <span>{text("Recorded", "ተመዝግቧል")}</span>
+                  <StatusBadge label={text("Recorded", "ተመዝግቧል")} tone="emerald" icon="done" />
                 </div>
-              ) : canManage ? (
-                <CancellationSettlementForm key={order.id} order={order} language={language} onSuccess={invalidate} />
               ) : (
                 <div className="billing-draft-row" key={order.id}>
                   <span>{order.orderNumber} · {order.clientName} · {text("Settled payments", "የተከፈለ መጠን")}: {money(order.settledAmount)}</span>
-                  <small>{text("Pending settlement decision", "ውሳኔ በመጠባበቅ ላይ")}</small>
+                  {canManage ? (
+                    <button type="button" className="secondary-button" onClick={() => setSettlementTarget(order)}>
+                      {text("Record settlement", "ውሳኔ መዝግብ")}
+                    </button>
+                  ) : (
+                    <StatusBadge label={text("Pending decision", "ውሳኔ በመጠባበቅ ላይ")} tone="amber" icon="clock" />
+                  )}
                 </div>
               )
             ))}
           </div>
         </section>
       )}
+
+      <ActionDrawer
+        open={issueTarget !== null}
+        title={issueTarget?.kind === "DEPOSIT" ? text("Deposit invoice", "ቅድመ ክፍያ ደረሰኝ") : text("Final invoice", "የመጨረሻ ደረሰኝ")}
+        closeLabel={translate(language, "closeDialog")}
+        onClose={() => setIssueTarget(null)}
+      >
+        {issueTarget && (
+          <IssueInvoiceForm
+            order={issueTarget.order}
+            kind={issueTarget.kind}
+            language={language}
+            onSuccess={async () => {
+              setIssueTarget(null);
+              await invalidate();
+            }}
+          />
+        )}
+      </ActionDrawer>
+
+      <ActionDrawer
+        open={paymentTarget !== null}
+        title={paymentTarget ? `${text("Record payment", "ክፍያ መዝግብ")} · ${paymentTarget.invoiceNumber}` : ""}
+        subtitle={paymentTarget ? `${paymentTarget.orderNumber} · ${paymentTarget.clientName}` : undefined}
+        closeLabel={translate(language, "closeDialog")}
+        onClose={() => setPaymentTarget(null)}
+      >
+        {paymentTarget && (
+          <PaymentForm
+            invoice={paymentTarget}
+            language={language}
+            onSuccess={async () => {
+              setPaymentTarget(null);
+              await invalidate();
+            }}
+          />
+        )}
+      </ActionDrawer>
+
+      <ActionDrawer
+        open={creditTarget !== null}
+        title={creditTarget ? `${text("Authorize credit", "ብድር ፍቀድ")} · ${creditTarget.orderNumber}` : ""}
+        closeLabel={translate(language, "closeDialog")}
+        onClose={() => setCreditTarget(null)}
+      >
+        {creditTarget && (
+          <CreditAuthorizationForm
+            order={creditTarget}
+            language={language}
+            onSuccess={async () => {
+              setCreditTarget(null);
+              await invalidate();
+            }}
+          />
+        )}
+      </ActionDrawer>
+
+      <ActionDrawer
+        open={deliveryTarget !== null}
+        title={deliveryTarget ? `${text("Dispatch and signed delivery", "ማድረስ እና የተፈረመ ርክክብ")} · ${deliveryTarget.orderNumber}` : ""}
+        closeLabel={translate(language, "closeDialog")}
+        onClose={() => setDeliveryTarget(null)}
+      >
+        {deliveryTarget && (
+          <DeliveryOrderCard
+            order={deliveryTarget}
+            invoices={overview.invoices.filter((invoice) => invoice.orderId === deliveryTarget.id)}
+            canManage={canManage}
+            canCloseEarly={canManage && isManager}
+            language={language}
+            onSuccess={async () => {
+              await invalidate();
+            }}
+            onPrint={(id) => {
+              setDeliveryTarget(null);
+              setPrintDeliveryId(id);
+            }}
+          />
+        )}
+      </ActionDrawer>
+
+      <ActionDrawer
+        open={settlementTarget !== null}
+        title={settlementTarget ? `${text("Record settlement", "ውሳኔ መዝግብ")} · ${settlementTarget.orderNumber}` : ""}
+        closeLabel={translate(language, "closeDialog")}
+        onClose={() => setSettlementTarget(null)}
+      >
+        {settlementTarget && (
+          <CancellationSettlementForm
+            order={settlementTarget}
+            language={language}
+            onSuccess={async () => {
+              setSettlementTarget(null);
+              await invalidate();
+            }}
+          />
+        )}
+      </ActionDrawer>
 
       {printDeliveryId && (
         <DeliveryPrint
@@ -608,56 +1007,56 @@ function IssueInvoiceForm({
   );
 }
 
-function InvoiceCard({
-  invoice,
+function DeliveryOrderSummaryRow({
+  order,
+  invoices,
   canManage,
   language,
   onSuccess,
+  onOpenDrawer,
 }: {
-  invoice: Invoice;
+  order: BillingOrder;
+  invoices: Invoice[];
   canManage: boolean;
   language: Language;
   onSuccess: () => Promise<void>;
+  onOpenDrawer: () => void;
 }) {
   const text = useBillingText(language);
-  const latestEvent = (payment: InvoicePayment) => {
-    const events = payment.cheque?.events ?? [];
-    return events[events.length - 1]?.type ?? "RECEIVED";
-  };
+  const [error, setError] = useState("");
+  const readyMutation = useMutation({
+    mutationFn: () => apiClient.request(`/billing/orders/${encodeURIComponent(order.id)}/ready-for-delivery`, { method: "POST" }),
+    onSuccess,
+    onError: (cause) => setError(errorText(cause, text("Could not mark order ready.", "ትዕዛዙን ለማድረስ ዝግጁ ማድረግ አልተቻለም።"))),
+  });
+  const fullyInvoiced = invoices.reduce((sum, invoice) => sum + Number(invoice.amount), 0) >= Number(order.totalAmount);
   return (
-    <article className="billing-invoice-card">
-      <div className="billing-invoice-heading">
-        <div>
-          <strong>{invoice.invoiceNumber}</strong>
-          <span>{invoice.orderNumber} · {invoice.clientName}</span>
-        </div>
-        <div className="billing-invoice-totals">
-          <strong>{money(invoice.balanceDue)}</strong>
-          <small>{text("due", "የሚከፈል")} · {invoice.agingDays} {text("days", "ቀናት")}</small>
-        </div>
+    <div className="billing-draft-row">
+      <div>
+        <strong>{order.orderNumber} · {order.client.name}</strong>
+        <small className="table-subline">
+          {order.status.replace(/_/g, " ")} · {fullyInvoiced ? text("Fully invoiced", "ሙሉ ደረሰኝ ተቆርጧል") : text("Final invoice pending", "የመጨረሻ ደረሰኝ ይቀራል")}
+        </small>
+        {error && <span className="form-error" role="alert">{error}</span>}
       </div>
-      <div className="billing-payment-list">
-        {invoice.payments.map((payment) => (
-          <div className="billing-payment-row" key={payment.id}>
-            <div>
-              <strong>{money(payment.amount)} · {payment.method.replace("_", " ")}</strong>
-              <span>{payment.receivedAt.slice(0, 10)}{payment.reference ? ` · ${payment.reference}` : ""}</span>
-              {payment.cheque && (
-                <small>
-                  {text("Cheque", "ቼክ")} {payment.cheque.chequeNumber} · {payment.cheque.bankName} · {latestEvent(payment).replace("_", " ")}
-                </small>
-              )}
-            </div>
-            {canManage && payment.cheque && !["CLEARED", "BOUNCED"].includes(latestEvent(payment)) && (
-              <ChequeActions cheque={payment.cheque} language={language} onSuccess={onSuccess} />
-            )}
-          </div>
-        ))}
+      <div className="inventory-row-actions">
+        {canManage && order.status === "PRODUCTION_COMPLETED" && (
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => readyMutation.mutate()}
+            disabled={readyMutation.isPending || !fullyInvoiced}
+          >
+            {text("Mark ready", "ዝግጁ አድርግ")}
+          </button>
+        )}
+        {order.status === "READY_FOR_DELIVERY" && (
+          <button className="primary-button" type="button" onClick={onOpenDrawer}>
+            {text("Dispatch / Sign off", "ርክክብ መዝግብ")}
+          </button>
+        )}
       </div>
-      {canManage && Number(invoice.availableToCollect) > 0 && (
-        <PaymentForm invoice={invoice} language={language} onSuccess={onSuccess} />
-      )}
-    </article>
+    </div>
   );
 }
 
@@ -765,6 +1164,8 @@ function ChequeActions({
 }) {
   const text = useBillingText(language);
   const [error, setError] = useState("");
+  const [bounceOpen, setBounceOpen] = useState(false);
+  const [bounceReason, setBounceReason] = useState("");
   const mutation = useMutation({
     mutationFn: (event: { type: "DEPOSITED" | "CLEARED" | "BOUNCED"; notes?: string }) => apiClient.request(`/billing/cheques/${encodeURIComponent(cheque.id)}/events`, {
       method: "POST",
@@ -772,6 +1173,8 @@ function ChequeActions({
     }),
     onSuccess: async () => {
       setError("");
+      setBounceOpen(false);
+      setBounceReason("");
       await onSuccess();
     },
     onError: (cause) => setError(errorText(cause, text("Could not update cheque.", "የቼኩን ሁኔታ ማዘመን አልተቻለም።"))),
@@ -789,20 +1192,35 @@ function ChequeActions({
           <button className="secondary-button" type="button" onClick={() => mutation.mutate({ type: "CLEARED" })} disabled={mutation.isPending}>
             {text("Clear", "ጸድቋል")}
           </button>
-          <button className="secondary-button" type="button" onClick={() => {
-            if (!window.confirm(text("Record this cheque as bounced?", "ይህን ቼክ እንደተመለሰ ይመዝግቡ?"))) return;
-            const reason = window.prompt(text("Reason for bounce", "የቼኩ መመለስ ምክንያት"))?.trim();
-            if (!reason) {
-              setError(text("A reason is required to reverse a bounced cheque.", "የተመለሰ ቼክን ለመመለስ ምክንያት ያስፈልጋል።"));
-              return;
-            }
-            mutation.mutate({ type: "BOUNCED", notes: reason });
-          }} disabled={mutation.isPending}>
+          <button className="secondary-button" type="button" onClick={() => setBounceOpen(true)} disabled={mutation.isPending}>
             {text("Bounce", "ተመልሷል")}
           </button>
         </>
       )}
       {error && <span className="form-error" role="alert">{error}</span>}
+      <ConfirmDialog
+        open={bounceOpen}
+        title={text("Record this cheque as bounced?", "ይህን ቼክ እንደተመለሰ ይመዝግቡ?")}
+        description={text("Enter the bank return reason to reverse this payment and restore the balance.", "ክፍያውን ለመመለስ እና ቀሪ ሂሳቡን ለማስተካከል የቼኩን መመለስ ምክንያት ያስገቡ።")}
+        confirmLabel={text("Bounce", "ተመልሷል")}
+        cancelLabel={translate(language, "cancel")}
+        tone="danger"
+        busy={mutation.isPending}
+        onCancel={() => setBounceOpen(false)}
+        onConfirm={() => {
+          const reason = bounceReason.trim();
+          if (!reason) {
+            setError(text("A reason is required to reverse a bounced cheque.", "የተመለሰ ቼክን ለመመለስ ምክንያት ያስፈልጋል።"));
+            return;
+          }
+          mutation.mutate({ type: "BOUNCED", notes: reason });
+        }}
+      >
+        <label style={{ display: "grid", gap: "6px" }}>
+          <span>{text("Reason for bounce", "የቼኩ መመለስ ምክንያት")}</span>
+          <input required value={bounceReason} onChange={(event) => setBounceReason(event.target.value)} />
+        </label>
+      </ConfirmDialog>
     </div>
   );
 }

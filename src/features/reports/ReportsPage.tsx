@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, Printer } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useSession } from "../../auth/SessionContext";
+import { PageHeader } from "../../components/ui/PageHeader";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 
@@ -127,6 +128,7 @@ export function ReportsPage({ language }: { language: Language }) {
   const [dateError, setDateError] = useState(false);
   const text = (key: Parameters<typeof translate>[1]) => translate(language, key);
   const canReadFinancial = user?.permissions.includes("orders:read:financial") ?? false;
+  const [activeReport, setActiveReport] = useState<"summary" | "production" | "materials" | "financial">("summary");
   const query = new URLSearchParams({ from: period.from, to: period.to }).toString();
   const operationsQuery = useQuery({
     queryKey: ["reports", "operations", user?.id, period],
@@ -351,12 +353,51 @@ export function ReportsPage({ language }: { language: Language }) {
 
   return (
     <div className="page-stack reports-page">
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("operations")}</p>
-          <h2>{text("reports")}</h2>
-          <p>{text("reportsDescription")}</p>
-        </div>
+      <PageHeader
+        eyebrow={text("operations")}
+        title={text("reports")}
+        subtitle={text("reportsDescription")}
+      />
+
+      <div className="order-section-tabs" role="tablist" aria-label={text("reportPickerLabel")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeReport === "summary"}
+          className={`order-section-tab${activeReport === "summary" ? " active" : ""}`}
+          onClick={() => setActiveReport("summary")}
+        >
+          {text("operationalReport")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeReport === "production"}
+          className={`order-section-tab${activeReport === "production" ? " active" : ""}`}
+          onClick={() => setActiveReport("production")}
+        >
+          {text("productionByFloor")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeReport === "materials"}
+          className={`order-section-tab${activeReport === "materials" ? " active" : ""}`}
+          onClick={() => setActiveReport("materials")}
+        >
+          {text("inventoryTitle")}
+        </button>
+        {canReadFinancial && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeReport === "financial"}
+            className={`order-section-tab${activeReport === "financial" ? " active" : ""}`}
+            onClick={() => setActiveReport("financial")}
+          >
+            {text("financialReport")}
+          </button>
+        )}
       </div>
 
       <form className="report-filter-form" onSubmit={applyDates}>
@@ -426,146 +467,159 @@ export function ReportsPage({ language }: { language: Language }) {
         </section>
       ) : operations ? (
         <>
-          <section className="report-summary-grid" aria-label={text("operationalReport")}>
-            <article className="report-summary-card">
-              <span>{text("totalOrders")}</span>
-              <strong>{numberFormatter.format(operations.totalOrders)}</strong>
-            </article>
-            <article className="report-summary-card">
-              <span>{text("totalTickets")}</span>
-              <strong>{numberFormatter.format(ticketCount)}</strong>
-            </article>
-            {operations.revisions && (
-              <>
+          {activeReport === "summary" && (
+            <>
+              <section className="report-summary-grid" aria-label={text("operationalReport")}>
                 <article className="report-summary-card">
-                  <span>{text("designRevisions")}</span>
-                  <strong>{numberFormatter.format(operations.revisions.designRevisions)}</strong>
+                  <span>{text("totalOrders")}</span>
+                  <strong>{numberFormatter.format(operations.totalOrders)}</strong>
                 </article>
                 <article className="report-summary-card">
-                  <span>{text("sampleRevisions")}</span>
-                  <strong>{numberFormatter.format(operations.revisions.sampleRevisions)}</strong>
+                  <span>{text("totalTickets")}</span>
+                  <strong>{numberFormatter.format(ticketCount)}</strong>
                 </article>
-              </>
-            )}
-          </section>
+                {operations.revisions && (
+                  <>
+                    <article className="report-summary-card">
+                      <span>{text("designRevisions")}</span>
+                      <strong>{numberFormatter.format(operations.revisions.designRevisions)}</strong>
+                    </article>
+                    <article className="report-summary-card">
+                      <span>{text("sampleRevisions")}</span>
+                      <strong>{numberFormatter.format(operations.revisions.sampleRevisions)}</strong>
+                    </article>
+                  </>
+                )}
+              </section>
 
-          {operations.phaseTurnaroundHours && (
+              {operations.phaseTurnaroundHours && (
+                <section className="report-section">
+                  <h3>{text("phaseTurnaroundTitle")}</h3>
+                  <div className="report-summary-grid">
+                    <ReportSummary
+                      label={text("designTurnaround")}
+                      value={`${operations.phaseTurnaroundHours.designAvgHours.toFixed(1)} h`}
+                    />
+                    <ReportSummary
+                      label={text("sampleTurnaround")}
+                      value={`${operations.phaseTurnaroundHours.sampleAvgHours.toFixed(1)} h`}
+                    />
+                    <ReportSummary
+                      label={text("productionTurnaround")}
+                      value={`${operations.phaseTurnaroundHours.productionAvgHours.toFixed(1)} h`}
+                    />
+                    <ReportSummary
+                      label={text("totalCycleTurnaround")}
+                      value={`${operations.phaseTurnaroundHours.totalCycleAvgHours.toFixed(1)} h`}
+                    />
+                  </div>
+                </section>
+              )}
+
+              <section className="report-section">
+                <div className="report-tables">
+                  <ReportTable
+                    title={text("ordersByCategory")}
+                    headers={[text("reportCategory"), text("reportCount")]}
+                    rows={operations.ordersByCategory.map((row) => [
+                      displayLabel(row.category),
+                      numberFormatter.format(row.count),
+                    ])}
+                    emptyLabel={text("noReportData")}
+                  />
+                  <ReportTable
+                    title={text("ordersByStatus")}
+                    headers={[text("status"), text("reportCount")]}
+                    rows={operations.ordersByStatus.map((row) => [
+                      displayLabel(row.status),
+                      numberFormatter.format(row.count),
+                    ])}
+                    emptyLabel={text("noReportData")}
+                  />
+                </div>
+              </section>
+            </>
+          )}
+
+          {activeReport === "production" && (
             <section className="report-section">
-              <h3>{text("phaseTurnaroundTitle")}</h3>
-              <div className="report-summary-grid">
-                <ReportSummary
-                  label={text("designTurnaround")}
-                  value={`${operations.phaseTurnaroundHours.designAvgHours.toFixed(1)} h`}
+              <div className="report-tables">
+                <ReportTable
+                  title={text("productionByFloor")}
+                  headers={[text("reportFloor"), text("status"), text("reportCount")]}
+                  rows={operations.productionByFloorAndStatus.map((row) => [
+                    displayLabel(row.floorScope),
+                    displayLabel(row.status),
+                    numberFormatter.format(row.count),
+                  ])}
+                  emptyLabel={text("noReportData")}
                 />
-                <ReportSummary
-                  label={text("sampleTurnaround")}
-                  value={`${operations.phaseTurnaroundHours.sampleAvgHours.toFixed(1)} h`}
-                />
-                <ReportSummary
-                  label={text("productionTurnaround")}
-                  value={`${operations.phaseTurnaroundHours.productionAvgHours.toFixed(1)} h`}
-                />
-                <ReportSummary
-                  label={text("totalCycleTurnaround")}
-                  value={`${operations.phaseTurnaroundHours.totalCycleAvgHours.toFixed(1)} h`}
-                />
+                {operations.outputByFloor && (
+                  <ReportTable
+                    title={text("productionOutputSummary")}
+                    headers={[text("reportFloor"), text("goodOutputTotal"), text("scrapOutputTotal")]}
+                    rows={operations.outputByFloor.map((row) => [
+                      displayLabel(row.floorScope),
+                      row.goodQuantity,
+                      row.scrapQuantity,
+                    ])}
+                    emptyLabel={text("noReportData")}
+                  />
+                )}
               </div>
             </section>
           )}
 
-          <section className="report-section">
-            <h3>{text("operationalReport")}</h3>
-            <div className="report-tables">
-              <ReportTable
-                title={text("ordersByCategory")}
-                headers={[text("reportCategory"), text("reportCount")]}
-                rows={operations.ordersByCategory.map((row) => [
-                  displayLabel(row.category),
-                  numberFormatter.format(row.count),
-                ])}
-                emptyLabel={text("noReportData")}
-              />
-              <ReportTable
-                title={text("ordersByStatus")}
-                headers={[text("status"), text("reportCount")]}
-                rows={operations.ordersByStatus.map((row) => [
-                  displayLabel(row.status),
-                  numberFormatter.format(row.count),
-                ])}
-                emptyLabel={text("noReportData")}
-              />
-            </div>
-            <div className="report-tables">
-              <ReportTable
-                title={text("productionByFloor")}
-                headers={[text("reportFloor"), text("status"), text("reportCount")]}
-                rows={operations.productionByFloorAndStatus.map((row) => [
-                  displayLabel(row.floorScope),
-                  displayLabel(row.status),
-                  numberFormatter.format(row.count),
-                ])}
-                emptyLabel={text("noReportData")}
-              />
-              {operations.outputByFloor && (
+          {activeReport === "materials" && (
+            <section className="report-section">
+              {operations.stockSummary && (
                 <ReportTable
-                  title={text("productionOutputSummary")}
-                  headers={[text("reportFloor"), text("goodOutputTotal"), text("scrapOutputTotal")]}
-                  rows={operations.outputByFloor.map((row) => [
+                  title={text("stockValuationByLocation")}
+                  headers={[text("location"), text("reportFloor"), text("reportCount"), text("stockOnHand"), text("lowStock")]}
+                  rows={operations.stockSummary.map((row) => [
+                    row.locationName,
                     displayLabel(row.floorScope),
-                    row.goodQuantity,
-                    row.scrapQuantity,
+                    numberFormatter.format(row.itemCount),
+                    row.totalOnHand,
+                    numberFormatter.format(row.lowStockCount),
                   ])}
                   emptyLabel={text("noReportData")}
                 />
               )}
-            </div>
-            {operations.stockSummary && (
-              <ReportTable
-                title={text("stockValuationByLocation")}
-                headers={[text("location"), text("reportFloor"), text("reportCount"), text("stockOnHand"), text("lowStock")]}
-                rows={operations.stockSummary.map((row) => [
-                  row.locationName,
-                  displayLabel(row.floorScope),
-                  numberFormatter.format(row.itemCount),
-                  row.totalOnHand,
-                  numberFormatter.format(row.lowStockCount),
-                ])}
-                emptyLabel={text("noReportData")}
-              />
-            )}
-            {(operations.damageSummary || operations.materialVariance) && (
-              <div className="report-tables">
-                {operations.damageSummary && (
-                  <ReportTable
-                    title={text("damageSummaryTitle")}
-                    headers={[text("status"), text("reportCount"), text("quantity")]}
-                    rows={operations.damageSummary.map((row) => [
-                      displayLabel(row.status),
-                      numberFormatter.format(row.count),
-                      row.totalQuantity,
-                    ])}
-                    emptyLabel={text("noReportData")}
-                  />
-                )}
-                {operations.materialVariance && (
-                  <ReportTable
-                    title={text("materialVarianceTitle")}
-                    headers={[text("orderNumber"), text("material"), text("plannedQty"), text("actualUsedQty"), text("varianceQty")]}
-                    rows={operations.materialVariance.map((row) => [
-                      row.orderNumber,
-                      row.itemName,
-                      `${row.plannedQuantity} ${row.unit}`,
-                      `${row.actualUsedQuantity} ${row.unit}`,
-                      `${row.varianceQuantity} ${row.unit}`,
-                    ])}
-                    emptyLabel={text("noReportData")}
-                  />
-                )}
-              </div>
-            )}
-          </section>
+              {(operations.damageSummary || operations.materialVariance) && (
+                <div className="report-tables">
+                  {operations.damageSummary && (
+                    <ReportTable
+                      title={text("damageSummaryTitle")}
+                      headers={[text("status"), text("reportCount"), text("quantity")]}
+                      rows={operations.damageSummary.map((row) => [
+                        displayLabel(row.status),
+                        numberFormatter.format(row.count),
+                        row.totalQuantity,
+                      ])}
+                      emptyLabel={text("noReportData")}
+                    />
+                  )}
+                  {operations.materialVariance && (
+                    <ReportTable
+                      title={text("materialVarianceTitle")}
+                      headers={[text("orderNumber"), text("material"), text("plannedQty"), text("actualUsedQty"), text("varianceQty")]}
+                      rows={operations.materialVariance.map((row) => [
+                        row.orderNumber,
+                        row.itemName,
+                        `${row.plannedQuantity} ${row.unit}`,
+                        `${row.actualUsedQuantity} ${row.unit}`,
+                        `${row.varianceQuantity} ${row.unit}`,
+                      ])}
+                      emptyLabel={text("noReportData")}
+                    />
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
-          {canReadFinancial && (
+          {activeReport === "financial" && canReadFinancial && (
             <section className="report-section">
               <h3>{text("financialReport")}</h3>
               {financialQuery.isPending ? (

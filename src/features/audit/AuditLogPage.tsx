@@ -1,4 +1,6 @@
 import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useSession } from "../../auth/SessionContext";
@@ -52,13 +54,11 @@ export function AuditLogPage({ language }: { language: Language }) {
   return (
     <div className="page-stack audit-page">
       <AccountSectionTabs language={language} />
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("operations")}</p>
-          <h2>{text("auditLog")}</h2>
-          <p>{text("auditLogDescription")}</p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow={text("operations")}
+        title={text("auditLog")}
+        subtitle={text("auditLogDescription")}
+      />
 
       <form className="audit-search-form" onSubmit={applySearch}>
         <label className="sr-only" htmlFor="audit-search">{text("auditSearch")}</label>
@@ -90,7 +90,7 @@ export function AuditLogPage({ language }: { language: Language }) {
         <section className="content-card state-message">{text("noAuditEntries")}</section>
       ) : (
         <section className="content-card audit-table-card">
-          <div className="table-scroll">
+          <div className="table-scroll desktop-table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
@@ -105,7 +105,7 @@ export function AuditLogPage({ language }: { language: Language }) {
                   <tr key={entry.id}>
                     <td>{formatDateForUser(entry.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</td>
                     <td>{entry.actorName}</td>
-                    <td>{entry.action.replace(/_/g, " ")}</td>
+                    <td><StatusBadge label={entry.action.replace(/_/g, " ")} tone="slate" /></td>
                     <td>
                       <strong>{entry.entityType}</strong>
                       <small className="audit-record-id">{entry.entityId}</small>
@@ -114,6 +114,21 @@ export function AuditLogPage({ language }: { language: Language }) {
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="mobile-summary-list">
+            {entries.map((entry) => (
+              <article className="mobile-summary-card" key={`mobile-audit-${entry.id}`}>
+                <div className="mobile-summary-top">
+                  <strong>{entry.entityType}</strong>
+                  <StatusBadge label={entry.action.replace(/_/g, " ")} tone="slate" />
+                </div>
+                <div className="mobile-summary-meta">
+                  <span>{entry.actorName}</span>
+                  <span>{formatDateForUser(entry.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</span>
+                </div>
+                <small className="audit-record-id">{entry.entityId}</small>
+              </article>
+            ))}
           </div>
           {auditQuery.hasNextPage && (
             <div className="audit-load-more">
