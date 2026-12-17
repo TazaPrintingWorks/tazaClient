@@ -68,6 +68,9 @@ function garmentSizesSummary(quantities: Record<GarmentSize, string>, text: (key
 interface OrderDetail {
   id: string;
   orderNumber: string;
+  title?: string | null;
+  priority?: "NORMAL" | "HIGH" | "URGENT";
+  sampleRequired?: boolean;
   category: string;
   status: string;
   deliveryDeadline: string | null;
@@ -127,6 +130,7 @@ interface OrderApproval {
   id: string;
   type: "DESIGN" | "SAMPLE";
   channel: "TELEGRAM" | "WHATSAPP" | "FLASH_DRIVE" | "PHYSICAL_HANDOVER" | "EMAIL";
+  clientContact?: string | null;
   decision: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED" | null;
   dispatchNotes: string | null;
   decisionNotes: string | null;
@@ -272,6 +276,7 @@ const actionTranslationKeys: Record<OrderWorkflowAction, TranslationKey> = {
   request_deposit: "actionRequestDeposit",
   queue_design: "actionQueueDesign",
   assign_designer: "actionAssignDesigner",
+  claim_design: "actionClaimDesign",
   start_design: "actionStartDesign",
   request_design_approval: "actionRequestDesignApproval",
   record_design_decision: "actionRecordDesignDecision",
@@ -414,7 +419,9 @@ export function OrderDetailPage({ language }: { language: Language }) {
   const [selectedDesignerId, setSelectedDesignerId] = useState("");
   const [selectedLinkedOrderId, setSelectedLinkedOrderId] = useState("");
   const [approvalChannel, setApprovalChannel] = useState("");
+  const [approvalClientContact, setApprovalClientContact] = useState("");
   const [approvalDecision, setApprovalDecision] = useState("");
+  const [reopenDesign, setReopenDesign] = useState(false);
   const [selectedAttachmentIds, setSelectedAttachmentIds] = useState<string[]>([]);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
@@ -552,7 +559,11 @@ export function OrderDetailPage({ language }: { language: Language }) {
         ...(actionNotes.trim() ? { notes: actionNotes.trim() } : {}),
         ...(action === "assign_designer" && selectedDesignerId ? { designerId: selectedDesignerId } : {}),
         ...(approvalChannel ? { channel: approvalChannel } : {}),
+        ...(approvalClientContact.trim() ? { clientContact: approvalClientContact.trim() } : {}),
         ...(approvalDecision ? { decision: approvalDecision } : {}),
+        ...(action === "record_sample_decision" && approvalDecision === "CHANGES_REQUESTED" && reopenDesign
+          ? { reopenDesign: true }
+          : {}),
         ...(selectedAttachmentIds.length ? { attachmentIds: selectedAttachmentIds } : {}),
       };
       return apiClient.request<WorkflowActionResponse>(
@@ -574,7 +585,9 @@ export function OrderDetailPage({ language }: { language: Language }) {
       setActionNotes("");
       setSelectedDesignerId("");
       setApprovalChannel("");
+      setApprovalClientContact("");
       setApprovalDecision("");
+      setReopenDesign(false);
       setSelectedAttachmentIds([]);
     },
   });
@@ -650,7 +663,9 @@ export function OrderDetailPage({ language }: { language: Language }) {
     setActionNotes("");
     setSelectedDesignerId("");
     setApprovalChannel("");
+    setApprovalClientContact("");
     setApprovalDecision("");
+    setReopenDesign(false);
     setSelectedAttachmentIds([]);
     actionMutation.reset();
   }
@@ -727,10 +742,15 @@ export function OrderDetailPage({ language }: { language: Language }) {
             {text("backToOrders")}
           </Link>
           <div className="detail-title">
-            <h2>{order.orderNumber}</h2>
+            <h2>{order.orderNumber}{order.title ? ` — ${order.title}` : ""}</h2>
             <span className={`status-badge status-${order.status.toLowerCase()}`}>
               {text(statusTranslationKeys[order.status] ?? "status")}
             </span>
+            {order.priority && order.priority !== "NORMAL" && (
+              <span className="status-badge">
+                {text(order.priority === "URGENT" ? "priorityUrgent" : "priorityHigh")}
+              </span>
+            )}
           </div>
           <p>
             {user?.permissions.includes("clients:read") ? (
@@ -1119,17 +1139,25 @@ export function OrderDetailPage({ language }: { language: Language }) {
         )}
 
         <div className="workflow-actions">
-          {workflow.availableActions.length > 0 ? workflow.availableActions.map((option) => (
-            <button
-              className={option.action === "cancel" ? "secondary-button workflow-danger-button" : "secondary-button"}
-              type="button"
-              key={option.action}
-              onClick={() => openAction(option.action)}
-              disabled={actionMutation.isPending}
-            >
-              {text(actionTranslationKeys[option.action])}
-            </button>
-          )) : (
+          {workflow.availableActions.length > 0 ? workflow.availableActions.map((option) => {
+            const isSecondary = option.action === "hold" || option.action === "cancel" || option.action === "skip_sample";
+            const buttonClass = option.action === "cancel"
+              ? "secondary-button workflow-danger-button"
+              : isSecondary
+                ? "secondary-button"
+                : "primary-button";
+            return (
+              <button
+                className={buttonClass}
+                type="button"
+                key={option.action}
+                onClick={() => openAction(option.action)}
+                disabled={actionMutation.isPending}
+              >
+                {text(actionTranslationKeys[option.action])}
+              </button>
+            );
+          }) : (
             <p className="workflow-no-actions">{text("noWorkflowActions")}</p>
           )}
         </div>
@@ -1186,7 +1214,11 @@ export function OrderDetailPage({ language }: { language: Language }) {
                 <span>{text("approvalDecision")} · {text("required")}</span>
                 <select
                   value={approvalDecision}
-                  onChange={(event) => setApprovalDecision(event.target.value)}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setApprovalDecision(value);
+                    if (value !== "CHANGES_REQUESTED") setReopenDesign(false);
+                  }}
                   required
                 >
                   <option value="">{text("approvalDecision")}</option>
@@ -1194,6 +1226,28 @@ export function OrderDetailPage({ language }: { language: Language }) {
                     <option value={decision} key={decision}>{text(key)}</option>
                   ))}
                 </select>
+              </label>
+            )}
+
+            {(selectedActionOption.requiresChannel || selectedActionOption.requiresDecision) && (
+              <label className="workflow-field">
+                <span>{text("approvalClientContact")}</span>
+                <input
+                  maxLength={160}
+                  value={approvalClientContact}
+                  onChange={(event) => setApprovalClientContact(event.target.value)}
+                />
+              </label>
+            )}
+
+            {selectedAction === "record_sample_decision" && approvalDecision === "CHANGES_REQUESTED" && (
+              <label className="checkbox-field">
+                <input
+                  type="checkbox"
+                  checked={reopenDesign}
+                  onChange={(event) => setReopenDesign(event.target.checked)}
+                />
+                <span>{text("reopenDesignOnSampleChanges")}</span>
               </label>
             )}
 
@@ -1352,6 +1406,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
                     <strong>{text(approval.type === "DESIGN" ? "designApprovalRecord" : "sampleApprovalRecord")}</strong>
                     <small>
                       {text(approvalChannelTranslationKeys[approval.channel])} · {text("approvalRevision")} {approval.revision} · {approval.loggedBy}
+                      {approval.clientContact ? ` · ${approval.clientContact}` : ""}
                     </small>
                   </div>
                   <span className={approval.isStalled ? "approval-state approval-stalled" : "approval-state"}>

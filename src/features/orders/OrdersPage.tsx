@@ -13,6 +13,8 @@ type OrderCategory = "PRINTING" | "GARMENT" | "MULTI_ITEM";
 interface OrderRow {
   id: string;
   orderNumber: string;
+  title?: string | null;
+  priority?: "NORMAL" | "HIGH" | "URGENT";
   category: OrderCategory;
   status: string;
   deliveryDeadline: string | null;
@@ -68,6 +70,7 @@ export function OrdersPage({ language }: { language: Language }) {
     setPage(1);
   }, [searchParams]);
   const [category, setCategory] = useState<OrderCategory | "">("");
+  const [priority, setPriority] = useState<"" | "NORMAL" | "HIGH" | "URGENT">("");
   const [clientId, setClientId] = useState("");
   const [status, setStatus] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
@@ -87,7 +90,7 @@ export function OrdersPage({ language }: { language: Language }) {
   const effectivePage = viewMode === "board" ? 1 : page;
 
   const ordersQuery = useQuery({
-    queryKey: ["orders", search, category, clientId, status, overdueOnly, effectivePage, effectivePageSize],
+    queryKey: ["orders", search, category, priority, clientId, status, overdueOnly, effectivePage, effectivePageSize],
     queryFn: () => {
       const query = new URLSearchParams({
         page: String(effectivePage),
@@ -95,6 +98,7 @@ export function OrdersPage({ language }: { language: Language }) {
       });
       if (search) query.set("search", search);
       if (category) query.set("category", category);
+      if (priority) query.set("priority", priority);
       if (clientId) query.set("clientId", clientId);
       if (status) query.set("status", status);
       if (overdueOnly) query.set("overdue", "true");
@@ -193,6 +197,21 @@ export function OrdersPage({ language }: { language: Language }) {
               <option value="MULTI_ITEM">{text("multiItem")}</option>
             </select>
           </label>
+          <label className="filter-field">
+            <span className="sr-only">{text("orderPriority")}</span>
+            <select
+              value={priority}
+              onChange={(event) => {
+                setPriority(event.target.value as "" | "NORMAL" | "HIGH" | "URGENT");
+                setPage(1);
+              }}
+            >
+              <option value="">{text("allPriorities")}</option>
+              <option value="NORMAL">{text("priorityNormal")}</option>
+              <option value="HIGH">{text("priorityHigh")}</option>
+              <option value="URGENT">{text("priorityUrgent")}</option>
+            </select>
+          </label>
           {canReadClients && (
             <label className="filter-field">
               <span className="sr-only">{text("client")}</span>
@@ -258,7 +277,8 @@ export function OrdersPage({ language }: { language: Language }) {
                   </header>
                   {column.items.map((order) => (
                     <Link className="order-kanban-card" to={`/orders/${order.id}`} key={order.id}>
-                      <strong>{order.orderNumber}</strong>
+                      <strong>{order.orderNumber}{order.priority && order.priority !== "NORMAL" ? ` · ${order.priority}` : ""}</strong>
+                      {order.title && <small>{order.title}</small>}
                       <small>{order.client.name}</small>
                       <small>{text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}</small>
                       <small className={isOrderOverdue(order) ? "kanban-overdue" : ""}>
@@ -292,7 +312,13 @@ export function OrdersPage({ language }: { language: Language }) {
                   <tbody>
                     {orders.map((order) => (
                       <tr key={order.id}>
-                        <td><Link className="table-primary-link" to={`/orders/${order.id}`}>{order.orderNumber}</Link></td>
+                        <td>
+                          <Link className="table-primary-link" to={`/orders/${order.id}`}>{order.orderNumber}</Link>
+                          {order.title && <small className="table-subline">{order.title}</small>}
+                          {order.priority && order.priority !== "NORMAL" && (
+                            <small className="table-subline">{text(order.priority === "URGENT" ? "priorityUrgent" : "priorityHigh")}</small>
+                          )}
+                        </td>
                         <td>{order.client.name}</td>
                         <td>{text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}</td>
                         <td><span className={`status-badge status-${order.status.toLowerCase()}`}>{order.status.replace(/_/g, " ")}</span></td>

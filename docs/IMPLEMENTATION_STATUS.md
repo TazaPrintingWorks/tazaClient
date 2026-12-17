@@ -386,3 +386,11 @@ The milestone source files are included in the accompanying project package. The
 - Added manager-only partial-delivery closure with justification (`POST /api/billing/orders/:orderId/close-with-reason`) and `DeliveryOrderCard` closure UI in `BillingPage`.
 - Built zero-dependency multi-worksheet OOXML workbook exporter (`server/src/lib/xlsxBuilder.ts`) and `GET /api/reports/export.xlsx` (omitting financial sheets unless `orders:read:financial` is granted), wired to **Export Excel (.xlsx)** on `ReportsPage`.
 - Added desktop top-bar quick order search (syncing `/orders?search=...`), top-bar Gregorian/Ethiopian calendar quick switch, non-mutable critical alert notice in `SettingsPage`, plus cPanel Passenger (`server/app.cjs`), VPS `server/Dockerfile`, expanded `server/.env.example`, and `server/DEPLOYMENT.md`.
+
+## Development milestone 18 — Cancellation stock release, fiscal payment vouchers, designer self-assign/Kanban, and floor proof context
+
+- Added atomic `MaterialReservation` release (`RESERVATION_RELEASE` movements + `inventory_balances.reserved` decrement, leaving already `ISSUED` stock intact) inside `POST /api/orders/:id/actions/cancel` (`FR-MAT-10`).
+- Added `claim_design` workflow action and deadline-sorted unassigned design exposure (`GET /api/design/queue`) so active designers can self-assign unassigned `DESIGN_QUEUED` orders (`FR-DES-02`), plus List / Kanban Board columns on `DesignQueuePage`.
+- Added additive migration `20261227000000_milestone_18_fiscal_voucher` adding optional `fiscalReceiptNumber`, `vatAmount`, and `withholdingAmount` on `Payment`, manual tax/receipt entry fields on `PaymentForm`, and printable bilingual Fiscal Payment Vouchers on `BillingPage`.
+- Extended `production.routes.ts` and `ProductionTicketPage` with non-financial ticket context (`clientName`, `deliveryDeadline`) and floor-safe approved design proof preview/download endpoints (`GET /api/production/tickets/:ticketId/approved-proof` and `/thumbnail`).
+- Updated approval decision handling (`resolveApprovalDecisionStatus` / `resolveResumeTargetStatus`) so `CHANGES_REQUESTED` loops back for rework while `REJECTED` places the order `ON_HOLD` (resumable back to design/sample work by managers), and added root [README.md](../../README.md) and [docs/README.md](../../docs/README.md).

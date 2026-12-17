@@ -5,6 +5,8 @@ import { useSession } from "../../auth/SessionContext";
 import {
   ApiError,
   apiClient,
+  openProtectedFile,
+  uploadBinaryFile,
   type FloorInventoryData,
   type InventoryBalanceData,
   type InventoryItemData,
@@ -36,6 +38,9 @@ function InventoryPage({ language }: { language: Language }) {
   const canManage = user?.permissions.includes("inventory:manage") ?? false;
   const canApprove = user?.permissions.includes("inventory:approve") ?? false;
   const canManageTicketMaterials = user?.permissions.includes("inventory:workflow:manage") ?? false;
+  const canViewFinancialCost = user?.permissions.includes("orders:read:financial") ?? false;
+  const [activeTab, setActiveTab] = useState<"stock" | "actions" | "ledger" | "catalog">("stock");
+  const [stockAction, setStockAction] = useState<"stockIn" | "transfer" | "damage" | "count">("stockIn");
   const overviewQuery = useQuery({
     queryKey: ["inventory", "overview"],
     queryFn: () => apiClient.request<{ data: InventoryOverviewData }>("/inventory/overview"),
@@ -71,6 +76,11 @@ function InventoryPage({ language }: { language: Language }) {
   }
 
   const lowStockCount = overview.balances.filter((balance) => balance.lowStock).length;
+  const pendingCount =
+    overview.damageRequests.filter((r) => r.status === "PENDING").length +
+    overview.stockCounts.filter((r) => r.status === "PENDING").length +
+    overview.transfers.filter((t) => t.status === "IN_TRANSIT").length;
+
   return (
     <div className="page-stack inventory-page">
       <div className="page-heading-row">
@@ -84,111 +94,195 @@ function InventoryPage({ language }: { language: Language }) {
         )}
       </div>
 
-      <InventoryBalances language={language} balances={overview.balances} />
+      <div className="order-section-tabs" role="tablist" aria-label={text("inventoryTitle")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "stock"}
+          className={`order-section-tab${activeTab === "stock" ? " active" : ""}`}
+          onClick={() => setActiveTab("stock")}
+        >
+          {text("tabStockTickets")}
+        </button>
+        {canManage && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "actions"}
+            className={`order-section-tab${activeTab === "actions" ? " active" : ""}`}
+            onClick={() => setActiveTab("actions")}
+          >
+            {text("tabRecordAction")}
+          </button>
+        )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "ledger"}
+          className={`order-section-tab${activeTab === "ledger" ? " active" : ""}`}
+          onClick={() => setActiveTab("ledger")}
+        >
+          {text("tabRequestsLedger")}{pendingCount > 0 ? ` (${pendingCount})` : ""}
+        </button>
+        {canManage && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "catalog"}
+            className={`order-section-tab${activeTab === "catalog" ? " active" : ""}`}
+            onClick={() => setActiveTab("catalog")}
+          >
+            {text("tabCatalogSetup")}
+          </button>
+        )}
+      </div>
 
-      {canManage && (
+      {activeTab === "stock" && (
+        <>
+          <InventoryBalances language={language} balances={overview.balances} />
+          {canManageTicketMaterials && (
+            <section className="content-card inventory-section">
+              <div className="card-heading">
+                <div>
+                  <p className="page-eyebrow">{text("productionGroup")}</p>
+                  <h3>{text("massTicketMaterials")}</h3>
+                </div>
+                <Boxes size={20} aria-hidden="true" />
+              </div>
+              {ticketQuery.isPending ? (
+                <p>{text("loading")}</p>
+              ) : ticketQuery.error ? (
+                <div className="inline-form-error" role="alert">{getErrorMessage(ticketQuery.error, text("loadFailed"))}</div>
+              ) : ticketQuery.data?.data.length ? (
+                <div className="inventory-ticket-list">
+                  {ticketQuery.data.data.map((ticket) => (
+                    <MassTicketCard
+                      key={ticket.id}
+                      language={language}
+                      ticket={ticket}
+                      items={overview.items}
+                      locations={overview.locations}
+                      onSuccess={invalidate}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p className="dashboard-empty-inline">{text("noMassTickets")}</p>
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {activeTab === "actions" && canManage && (
+        <section className="page-stack">
+          <div className="sub-pill-tabs" role="tablist">
+            {(
+              [
+                ["stockIn", text("stockIn")],
+                ["transfer", text("inventoryTransfers")],
+                ["damage", text("reportDamage")],
+                ["count", text("stockCount")],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`sub-pill-tab${stockAction === key ? " active" : ""}`}
+                onClick={() => setStockAction(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="inventory-single-form-wrap">
+            {stockAction === "stockIn" && (
+              <StockInForm
+                language={language}
+                items={overview.items}
+                locations={overview.locations}
+                suppliers={overview.suppliers ?? []}
+                canViewCost={canViewFinancialCost}
+                onSuccess={invalidate}
+              />
+            )}
+            {stockAction === "transfer" && (
+              <FloorActionForm
+                language={language}
+                title={text("inventoryTransfers")}
+                items={overview.items}
+                locations={overview.locations}
+                actionPath="/inventory/transfers"
+                onSuccess={invalidate}
+                fields={["item", "source", "destination", "quantity", "notes"]}
+              />
+            )}
+            {stockAction === "damage" && (
+              <FloorActionForm
+                language={language}
+                title={text("reportDamage")}
+                items={overview.items}
+                locations={overview.locations}
+                actionPath="/inventory/damage-requests"
+                onSuccess={invalidate}
+                fields={["item", "location", "quantity", "reason"]}
+              />
+            )}
+            {stockAction === "count" && (
+              <FloorActionForm
+                language={language}
+                title={text("stockCount")}
+                items={overview.items}
+                locations={overview.locations}
+                actionPath="/inventory/stock-counts"
+                onSuccess={invalidate}
+                fields={["item", "location", "countedQuantity"]}
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      {activeTab === "catalog" && canManage && (
         <section className="inventory-form-grid">
-          <CreateItemForm language={language} onSuccess={invalidate} />
+          <CreateItemForm language={language} canViewCost={canViewFinancialCost} onSuccess={invalidate} />
           <CreateLocationForm language={language} onSuccess={invalidate} />
           <CreateSupplierForm language={language} onSuccess={invalidate} />
           <OpeningStockImportForm language={language} onSuccess={invalidate} />
-          <StockInForm
-            language={language}
-            items={overview.items}
-            locations={overview.locations}
-            suppliers={overview.suppliers ?? []}
-            onSuccess={invalidate}
-          />
-          <FloorActionForm
-            language={language}
-            title={text("inventoryTransfers")}
-            items={overview.items}
-            locations={overview.locations}
-            actionPath="/inventory/transfers"
-            onSuccess={invalidate}
-            fields={["item", "source", "destination", "quantity", "notes"]}
-          />
-          <FloorActionForm
-            language={language}
-            title={text("reportDamage")}
-            items={overview.items}
-            locations={overview.locations}
-            actionPath="/inventory/damage-requests"
-            onSuccess={invalidate}
-            fields={["item", "location", "quantity", "reason"]}
-          />
-          <FloorActionForm
-            language={language}
-            title={text("stockCount")}
-            items={overview.items}
-            locations={overview.locations}
-            actionPath="/inventory/stock-counts"
-            onSuccess={invalidate}
-            fields={["item", "location", "countedQuantity"]}
-          />
         </section>
       )}
 
-      {canManageTicketMaterials && (
-        <section className="content-card inventory-section">
-          <div className="card-heading">
-            <div>
-              <p className="page-eyebrow">{text("productionGroup")}</p>
-              <h3>{text("massTicketMaterials")}</h3>
-            </div>
-            <Boxes size={20} aria-hidden="true" />
+      {activeTab === "ledger" && (
+        <>
+          <div className="inventory-lower-grid">
+            <RequestList
+              language={language}
+              title={text("damageRequests")}
+              requests={overview.damageRequests}
+              path="/inventory/damage-requests"
+              canDecide={canApprove}
+              onSuccess={invalidate}
+            />
+            <RequestList
+              language={language}
+              title={text("stockCounts")}
+              requests={overview.stockCounts}
+              path="/inventory/stock-counts"
+              canDecide={canApprove}
+              onSuccess={invalidate}
+              isCount
+            />
           </div>
-          {ticketQuery.isPending ? (
-            <p>{text("loading")}</p>
-          ) : ticketQuery.error ? (
-            <div className="inline-form-error" role="alert">{getErrorMessage(ticketQuery.error, text("loadFailed"))}</div>
-          ) : ticketQuery.data?.data.length ? (
-            <div className="inventory-ticket-list">
-              {ticketQuery.data.data.map((ticket) => (
-                <MassTicketCard
-                  key={ticket.id}
-                  language={language}
-                  ticket={ticket}
-                  items={overview.items}
-                  locations={overview.locations}
-                  onSuccess={invalidate}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="dashboard-empty-inline">{text("noMassTickets")}</p>
-          )}
-        </section>
+          <TransferList
+            language={language}
+            transfers={overview.transfers}
+            canManage={canManage}
+            floorScope={user?.floorScope ?? "OFFICE"}
+            onSuccess={invalidate}
+          />
+          <MovementList language={language} items={overview.items} movements={overview.movements} canViewCost={canViewFinancialCost} />
+        </>
       )}
-
-      <div className="inventory-lower-grid">
-        <RequestList
-          language={language}
-          title={text("damageRequests")}
-          requests={overview.damageRequests}
-          path="/inventory/damage-requests"
-          canDecide={canApprove}
-          onSuccess={invalidate}
-        />
-        <RequestList
-          language={language}
-          title={text("stockCounts")}
-          requests={overview.stockCounts}
-          path="/inventory/stock-counts"
-          canDecide={canApprove}
-          onSuccess={invalidate}
-          isCount
-        />
-      </div>
-
-      <TransferList
-        language={language}
-        transfers={overview.transfers}
-        canManage={canManage}
-        floorScope={user?.floorScope ?? "OFFICE"}
-        onSuccess={invalidate}
-      />
-      <MovementList language={language} movements={overview.movements} />
     </div>
   );
 }
@@ -201,6 +295,16 @@ function InventoryBalances({
   balances: InventoryBalanceData[];
 }) {
   const text = useInventoryText(language);
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLowerCase();
+  const filteredBalances = term
+    ? balances.filter((balance) =>
+        balance.item.name.toLowerCase().includes(term) ||
+        (balance.item.nameAm?.toLowerCase().includes(term) ?? false) ||
+        (balance.item.sku?.toLowerCase().includes(term) ?? false) ||
+        balance.location.name.toLowerCase().includes(term),
+      )
+    : balances;
   return (
     <section className="content-card inventory-section">
       <div className="card-heading">
@@ -208,9 +312,20 @@ function InventoryBalances({
           <p className="page-eyebrow">{text("inventoryTitle")}</p>
           <h3>{text("stockBalances")}</h3>
         </div>
-        <Boxes size={20} aria-hidden="true" />
+        <div className="inventory-row-actions">
+          {balances.length > 0 && (
+            <input
+              type="search"
+              aria-label={text("search")}
+              placeholder={text("search")}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          )}
+          <Boxes size={20} aria-hidden="true" />
+        </div>
       </div>
-      {balances.length ? (
+      {filteredBalances.length ? (
         <div className="table-scroll">
           <table className="data-table inventory-table">
             <thead>
@@ -224,10 +339,10 @@ function InventoryBalances({
               </tr>
             </thead>
             <tbody>
-              {balances.map((balance) => (
+              {filteredBalances.map((balance) => (
                 <tr key={balance.id}>
                   <td>
-                    <strong>{balance.item.name}</strong>
+                    <strong>{language === "am" && balance.item.nameAm ? `${balance.item.nameAm} (${balance.item.name})` : balance.item.name}</strong>
                     {balance.item.sku && <small className="table-subline">{balance.item.sku}</small>}
                   </td>
                   <td>{balance.location.name}</td>
@@ -250,23 +365,37 @@ function InventoryBalances({
   );
 }
 
-function CreateItemForm({ language, onSuccess }: { language: Language; onSuccess: () => Promise<void> }) {
+function CreateItemForm({ language, canViewCost, onSuccess }: { language: Language; canViewCost: boolean; onSuccess: () => Promise<void> }) {
   const text = useInventoryText(language);
   const [name, setName] = useState("");
+  const [nameAm, setNameAm] = useState("");
+  const [category, setCategory] = useState("");
   const [sku, setSku] = useState("");
   const [unit, setUnit] = useState("");
   const [reorderLevel, setReorderLevel] = useState("0");
+  const [standardCost, setStandardCost] = useState("");
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: () => apiClient.request("/inventory/items", {
       method: "POST",
-      body: JSON.stringify({ name, sku: sku || undefined, unit, reorderLevel }),
+      body: JSON.stringify({
+        name,
+        ...(nameAm.trim() ? { nameAm: nameAm.trim() } : {}),
+        ...(category.trim() ? { category: category.trim() } : {}),
+        sku: sku || undefined,
+        unit,
+        reorderLevel,
+        ...(canViewCost && standardCost.trim() ? { standardCost: standardCost.trim() } : {}),
+      }),
     }),
     onSuccess: async () => {
       setName("");
+      setNameAm("");
+      setCategory("");
       setSku("");
       setUnit("");
       setReorderLevel("0");
+      setStandardCost("");
       setError("");
       await onSuccess();
     },
@@ -280,11 +409,18 @@ function CreateItemForm({ language, onSuccess }: { language: Language; onSuccess
     <form className="content-card inventory-form" onSubmit={submit}>
       <h3>{text("addMaterial")}</h3>
       <label>{text("material")}<input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <div className="inventory-form-row">
+        <label>{text("materialNameAm")}<input maxLength={160} value={nameAm} onChange={(event) => setNameAm(event.target.value)} /></label>
+        <label>{text("materialCategory")}<input maxLength={80} value={category} onChange={(event) => setCategory(event.target.value)} /></label>
+      </div>
       <label>{text("sku")}<input maxLength={64} value={sku} onChange={(event) => setSku(event.target.value)} /></label>
       <div className="inventory-form-row">
         <label>{text("unit")}<input required maxLength={24} value={unit} onChange={(event) => setUnit(event.target.value)} /></label>
         <label>{text("reorderLevel")}<input required inputMode="decimal" pattern="\\d+(\\.\\d{1,3})?" value={reorderLevel} onChange={(event) => setReorderLevel(event.target.value)} /></label>
       </div>
+      {canViewCost && (
+        <label>{text("standardCost")}<input inputMode="decimal" pattern="\\d+(\\.\\d{1,2})?" value={standardCost} onChange={(event) => setStandardCost(event.target.value)} /></label>
+      )}
       {error && <p className="inline-form-error" role="alert">{error}</p>}
       <button className="primary-button" type="submit" disabled={mutation.isPending}>{mutation.isPending ? text("saving") : text("save")}</button>
     </form>
@@ -388,12 +524,14 @@ function StockInForm({
   items,
   locations,
   suppliers,
+  canViewCost,
   onSuccess,
 }: {
   language: Language;
   items: InventoryItemData[];
   locations: InventoryLocationData[];
   suppliers: InventorySupplierData[];
+  canViewCost: boolean;
   onSuccess: () => Promise<void>;
 }) {
   const text = useInventoryText(language);
@@ -401,6 +539,8 @@ function StockInForm({
   const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
   const [supplierId, setSupplierId] = useState("");
   const [quantity, setQuantity] = useState("");
+  const [unitCost, setUnitCost] = useState("");
+  const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
@@ -415,12 +555,16 @@ function StockInForm({
         locationId,
         quantity,
         ...(supplierId ? { supplierId } : {}),
+        ...(canViewCost && unitCost.trim() ? { unitCost: unitCost.trim() } : {}),
+        ...(reference.trim() ? { reference: reference.trim() } : {}),
         notes: notes || undefined,
       }),
     }),
     onSuccess: async () => {
       setQuantity("");
       setSupplierId("");
+      setUnitCost("");
+      setReference("");
       setNotes("");
       setError("");
       await onSuccess();
@@ -434,7 +578,7 @@ function StockInForm({
   return (
     <form className="content-card inventory-form" onSubmit={submit}>
       <h3>{text("stockIn")}</h3>
-      <InventorySelect label={text("material")} value={itemId} options={items.map((item) => ({ id: item.id, name: item.name }))} onChange={setItemId} />
+      <InventorySelect label={text("material")} value={itemId} options={items.map((item) => ({ id: item.id, name: language === "am" && item.nameAm ? `${item.nameAm} (${item.name})` : item.name }))} onChange={setItemId} />
       <InventorySelect label={text("location")} value={locationId} options={locations.map((location) => ({ id: location.id, name: location.name }))} onChange={setLocationId} />
       <label>
         {text("selectSupplierOptional")}
@@ -445,7 +589,13 @@ function StockInForm({
           ))}
         </select>
       </label>
-      <label>{text("quantity")}<input required inputMode="decimal" pattern="\\d+(\\.\\d{1,3})?" min="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+      <div className="inventory-form-row">
+        <label>{text("quantity")}<input required inputMode="decimal" pattern="\\d+(\\.\\d{1,3})?" min="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+        {canViewCost && (
+          <label>{text("unitCostOptional")}<input inputMode="decimal" pattern="\\d+(\\.\\d{1,2})?" value={unitCost} onChange={(event) => setUnitCost(event.target.value)} /></label>
+        )}
+      </div>
+      <label>{text("referenceOptional")}<input maxLength={120} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
       <label>{text("notes")}<input maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
       {error && <p className="inline-form-error" role="alert">{error}</p>}
       <button className="primary-button" type="submit" disabled={mutation.isPending || !items.length || !locations.length}>
@@ -521,6 +671,15 @@ function RequestList({
                 <span>{item.location.name} · {isCount ? `${text("expectedStock")}: ${item.expectedQuantity}` : item.reason}</span>
                 <small>{formatDateForUser(item.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
                 {item.status !== "PENDING" && item.decisionNotes && <small>{item.decisionNotes}</small>}
+                {item.photoUrl && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => void openProtectedFile(item.photoUrl!, item.photoOriginalName ?? undefined)}
+                  >
+                    {text("viewAttachment")}
+                  </button>
+                )}
               </div>
               <span className={`inventory-status status-${item.status.toLowerCase()}`}>{text(item.status === "PENDING" ? "pending" : item.status === "APPROVED" ? "approved" : "rejected")}</span>
               {canDecide && item.status === "PENDING" && (
@@ -603,33 +762,75 @@ function TransferList({
 
 function MovementList({
   language,
+  items,
   movements,
+  canViewCost,
 }: {
   language: Language;
+  items: InventoryItemData[];
   movements: InventoryOverviewData["movements"];
+  canViewCost: boolean;
 }) {
   const text = useInventoryText(language);
   const { user } = useSession();
+  const [selectedItemId, setSelectedItemId] = useState("");
+  const itemMovementsQuery = useQuery({
+    queryKey: ["inventory", "item-movements", selectedItemId],
+    queryFn: () => apiClient.request<{ data: InventoryOverviewData["movements"] }>(
+      `/inventory/items/${encodeURIComponent(selectedItemId)}/movements`,
+    ),
+    enabled: Boolean(selectedItemId),
+  });
+  const visibleMovements = selectedItemId ? (itemMovementsQuery.data?.data ?? []) : movements;
   return (
     <section className="content-card inventory-section">
-      <div className="card-heading"><h3>{text("movementHistory")}</h3><ArrowDownToLine size={19} aria-hidden="true" /></div>
-      {movements.length ? (
+      <div className="card-heading">
+        <h3>{text("movementHistory")}</h3>
+        <div className="inventory-row-actions">
+          <select
+            aria-label={text("material")}
+            value={selectedItemId}
+            onChange={(event) => setSelectedItemId(event.target.value)}
+          >
+            <option value="">{text("allMaterials")}</option>
+            {items.map((item) => (
+              <option key={item.id} value={item.id}>
+                {language === "am" && item.nameAm ? `${item.nameAm} (${item.name})` : item.name}
+              </option>
+            ))}
+          </select>
+          <ArrowDownToLine size={19} aria-hidden="true" />
+        </div>
+      </div>
+      {selectedItemId && itemMovementsQuery.isPending ? (
+        <p>{text("loading")}</p>
+      ) : visibleMovements.length ? (
         <div className="table-scroll">
           <table className="data-table inventory-table">
             <thead>
-              <tr><th>{text("date")}</th><th>{text("material")}</th><th>{text("location")}</th><th>{text("movement")}</th><th>{text("quantity")}</th><th>{text("recordedBy")}</th></tr>
+              <tr>
+                <th>{text("date")}</th>
+                <th>{text("material")}</th>
+                <th>{text("location")}</th>
+                <th>{text("movement")}</th>
+                <th>{text("quantity")}</th>
+                {canViewCost && <th>{text("unitCostOptional")}</th>}
+                <th>{text("recordedBy")}</th>
+              </tr>
             </thead>
             <tbody>
-              {movements.map((movement) => (
+              {visibleMovements.map((movement) => (
                 <tr key={movement.id}>
                   <td>{formatDateForUser(movement.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</td>
-                  <td>{movement.item.name}</td>
+                  <td>{language === "am" && movement.item.nameAm ? `${movement.item.nameAm} (${movement.item.name})` : movement.item.name}</td>
                   <td>{movement.location.name}</td>
                   <td>
                     {movement.type.replace(/_/g, " ")}
                     {movement.supplier && <small className="table-subline">{movement.supplier.name}</small>}
+                    {movement.reference && <small className="table-subline">{movement.reference}</small>}
                   </td>
                   <td>{movement.quantity} {movement.item.unit}</td>
+                  {canViewCost && <td>{movement.unitCost ?? "—"}</td>}
                   <td>{movement.actor.fullName}</td>
                 </tr>
               ))}
@@ -838,6 +1039,7 @@ function FloorInventoryPage({ language }: { language: Language }) {
   const text = useInventoryText(language);
   const { user } = useSession();
   const queryClient = useQueryClient();
+  const [floorAction, setFloorAction] = useState<"transfer" | "damage" | "count">("transfer");
   const inventoryQuery = useQuery({
     queryKey: ["inventory", "floor"],
     queryFn: () => apiClient.request<{ data: FloorInventoryData }>("/inventory/floor-balances"),
@@ -863,35 +1065,59 @@ function FloorInventoryPage({ language }: { language: Language }) {
         <div><p className="page-eyebrow">{text("productionGroup")}</p><h2>{text("inventoryTitle")}</h2><p>{text("floorInventoryDescription")}</p></div>
       </div>
       <InventoryBalances language={language} balances={data.balances} />
-      <section className="inventory-form-grid">
-        <FloorActionForm
-          language={language}
-          title={text("inventoryTransfers")}
-          items={data.items}
-          locations={data.locations}
-          actionPath="/inventory/transfers"
-          onSuccess={invalidate}
-          fields={["item", "source", "destination", "quantity", "notes"]}
-        />
-        <FloorActionForm
-          language={language}
-          title={text("reportDamage")}
-          items={data.items}
-          locations={data.locations}
-          actionPath="/inventory/damage-requests"
-          onSuccess={invalidate}
-          fields={["item", "location", "quantity", "reason"]}
-        />
-        <FloorActionForm
-          language={language}
-          title={text("stockCount")}
-          items={data.items}
-          locations={data.locations}
-          actionPath="/inventory/stock-counts"
-          onSuccess={invalidate}
-          fields={["item", "location", "countedQuantity"]}
-        />
-      </section>
+      <div className="sub-pill-tabs" role="tablist">
+        {(
+          [
+            ["transfer", text("inventoryTransfers")],
+            ["damage", text("reportDamage")],
+            ["count", text("stockCount")],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            className={`sub-pill-tab${floorAction === key ? " active" : ""}`}
+            onClick={() => setFloorAction(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="inventory-single-form-wrap">
+        {floorAction === "transfer" && (
+          <FloorActionForm
+            language={language}
+            title={text("inventoryTransfers")}
+            items={data.items}
+            locations={data.locations}
+            actionPath="/inventory/transfers"
+            onSuccess={invalidate}
+            fields={["item", "source", "destination", "quantity", "notes"]}
+          />
+        )}
+        {floorAction === "damage" && (
+          <FloorActionForm
+            language={language}
+            title={text("reportDamage")}
+            items={data.items}
+            locations={data.locations}
+            actionPath="/inventory/damage-requests"
+            onSuccess={invalidate}
+            fields={["item", "location", "quantity", "reason"]}
+          />
+        )}
+        {floorAction === "count" && (
+          <FloorActionForm
+            language={language}
+            title={text("stockCount")}
+            items={data.items}
+            locations={data.locations}
+            actionPath="/inventory/stock-counts"
+            onSuccess={invalidate}
+            fields={["item", "location", "countedQuantity"]}
+          />
+        )}
+      </div>
       <TransferList
         language={language}
         transfers={data.incomingTransfers}
@@ -928,6 +1154,7 @@ function FloorActionForm({
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     setItemId((current) => current || items[0]?.id || "");
@@ -938,18 +1165,25 @@ function FloorActionForm({
   const isTransfer = actionPath.endsWith("/transfers");
   const isDamage = actionPath.endsWith("/damage-requests");
   const mutation = useMutation({
-    mutationFn: () => apiClient.request(actionPath, {
-      method: "POST",
-      body: JSON.stringify(isTransfer
-        ? { itemId, fromLocationId: sourceId, toLocationId: destinationId, quantity, notes: notes || undefined }
-        : isDamage
-          ? { itemId, locationId, quantity, reason }
-          : { itemId, locationId, countedQuantity: quantity }),
-    }),
+    mutationFn: async () => {
+      const created = await apiClient.request<{ data: { id: string } }>(actionPath, {
+        method: "POST",
+        body: JSON.stringify(isTransfer
+          ? { itemId, fromLocationId: sourceId, toLocationId: destinationId, quantity, notes: notes || undefined }
+          : isDamage
+            ? { itemId, locationId, quantity, reason }
+            : { itemId, locationId, countedQuantity: quantity }),
+      });
+      if (isDamage && photoFile && created.data?.id) {
+        await uploadBinaryFile(`/inventory/damage-requests/${encodeURIComponent(created.data.id)}/photo`, photoFile);
+      }
+      return created;
+    },
     onSuccess: async () => {
       setQuantity("");
       setReason("");
       setNotes("");
+      setPhotoFile(null);
       setError("");
       await onSuccess();
     },
@@ -970,6 +1204,16 @@ function FloorActionForm({
       {fields.includes("quantity") && <label>{text("quantity")}<input required inputMode="decimal" pattern="\\d+(\\.\\d{1,3})?" min="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>}
       {fields.includes("countedQuantity") && <label>{text("countedQuantity")}<input required inputMode="decimal" pattern="\\d+(\\.\\d{1,3})?" min="0" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>}
       {fields.includes("reason") && <label>{text("damageReason")}<textarea required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>}
+      {isDamage && (
+        <label>
+          {text("attachPhotoOptional")}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,application/pdf"
+            onChange={(event) => setPhotoFile(event.target.files?.[0] ?? null)}
+          />
+        </label>
+      )}
       {fields.includes("notes") && <label>{text("notes")}<input maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>}
       {error && <p className="inline-form-error" role="alert">{error}</p>}
       <button className="primary-button" type="submit" disabled={mutation.isPending || !items.length || !locations.length || (isTransfer && locations.length < 2)}>

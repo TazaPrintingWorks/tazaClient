@@ -252,6 +252,40 @@ class ApiClient {
 
 export const apiClient = new ApiClient();
 
+export function inferUploadMimeType(file: File): string {
+  if (file.type) return file.type;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".png")) return "image/png";
+  return "application/octet-stream";
+}
+
+export async function uploadBinaryFile<T>(path: string, file: File): Promise<T> {
+  return apiClient.request<T>(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": inferUploadMimeType(file),
+      "X-File-Name": encodeURIComponent(file.name),
+    },
+    body: file,
+  });
+}
+
+export async function openProtectedFile(path: string, filename?: string): Promise<void> {
+  const blob = await apiClient.requestBlob(path);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  if (filename) link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export interface DashboardAttentionItem {
   id: string;
   orderNumber: string;
@@ -385,8 +419,11 @@ export interface InventoryItemData {
   id: string;
   sku: string | null;
   name: string;
+  nameAm?: string | null;
+  category?: string | null;
   unit: string;
   reorderLevel: string;
+  standardCost?: string | null;
 }
 
 export interface InventoryLocationData {
@@ -429,6 +466,8 @@ export interface InventoryRequestData {
   countedQuantity?: string;
   variance?: string | null;
   reason?: string;
+  photoUrl?: string | null;
+  photoOriginalName?: string | null;
   status: "PENDING" | "APPROVED" | "REJECTED";
   decisionNotes?: string | null;
   createdAt: string;
@@ -449,11 +488,13 @@ export interface InventoryMovementData {
   id: string;
   type: string;
   quantity: string;
+  unitCost?: string | null;
+  reference?: string | null;
   onHandAfter: string;
   reservedAfter: string;
   notes: string | null;
   createdAt: string;
-  item: { name: string; unit: string };
+  item: { id?: string; name: string; nameAm?: string | null; unit: string };
   location: { name: string };
   actor: { fullName: string };
   supplier?: { id: string; name: string } | null;
@@ -514,6 +555,7 @@ export type OrderWorkflowAction =
   | "request_deposit"
   | "queue_design"
   | "assign_designer"
+  | "claim_design"
   | "start_design"
   | "request_design_approval"
   | "record_design_decision"

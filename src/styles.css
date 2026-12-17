@@ -817,8 +817,8 @@ select:focus-visible {
   min-height: 76px;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px clamp(20px, 3vw, 42px);
+  gap: 12px;
+  padding: 12px clamp(16px, 2.5vw, 40px);
   border-bottom: 1px solid #e5eae8;
   background: rgb(255 255 255 / 96%);
   backdrop-filter: blur(12px);
@@ -827,24 +827,28 @@ select:focus-visible {
 .topbar-title-group {
   display: flex;
   min-width: 0;
+  flex: 1 1 160px;
   align-items: center;
   gap: 12px;
+  overflow: hidden;
 }
 
 .topbar-sidebar-toggle {
+  flex: 0 0 auto;
   width: 34px;
   height: 34px;
 }
 
 .page-context {
   min-width: 0;
+  flex: 1;
 }
 
 .context-floor {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
   color: #7b8983;
   font-size: 0.5625rem;
   font-weight: 600;
@@ -860,16 +864,21 @@ select:focus-visible {
 
 .page-context h1 {
   margin: 0;
+  overflow: hidden;
   color: #20342c;
   font-size: 1.125rem;
   font-weight: 650;
   letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .topbar-actions {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .topbar-notifications {
@@ -1037,13 +1046,16 @@ select:focus-visible {
 
 .workspace-content {
   width: 100%;
+  min-width: 0;
   max-width: 1600px;
   margin: 0 auto;
-  padding: clamp(20px, 3vw, 38px);
+  padding: clamp(18px, 2.8vw, 36px);
+  overflow-x: clip;
 }
 
 .page-stack {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 18px;
 }
@@ -1354,15 +1366,28 @@ select:focus-visible {
 
 .inventory-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   align-items: start;
-  gap: 14px;
+  gap: 16px;
+  min-width: 0;
 }
 
 .inventory-form {
   display: grid;
+  min-width: 0;
   gap: 12px;
   align-content: start;
+  overflow-wrap: anywhere;
+}
+
+.inventory-form p,
+.inventory-form small {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .inventory-form h3,
@@ -5596,13 +5621,130 @@ html[data-theme="DARK"] .offline-banner {
   font-size: 0.75rem;
   font-weight: 700;
 }
-@media (max-width: 900px) {
-  .topbar-quick-search input {
-    width: 120px;
-  }
-}
-@media (max-width: 700px) {
+@media (max-width: 1024px) {
   .topbar-quick-search {
     display: none;
   }
+}
+
+.sub-pill-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sub-pill-tab {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.sub-pill-tab:hover {
+  color: var(--forest);
+  border-color: #9ec0aa;
+}
+
+.sub-pill-tab.active {
+  background: var(--forest);
+  border-color: var(--forest);
+  color: #fff;
+}
+
+.inventory-single-form-wrap {
+  max-width: 580px;
+  width: 100%;
+}
+
+.guided-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 4px 0;
+}
+
+.guided-step-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+  font-size: 0.75rem;
+}
+
+.guided-step-item strong {
+  display: block;
+  color: var(--ink);
+  font-size: 0.75rem;
+}
+
+.guided-step-item small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.6875rem;
+}
+
+.guided-step-badge {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #e4ece7;
+  color: #3e5548;
+}
+
+.guided-step-item.step-done {
+  border-color: #a9d5b8;
+  background: #f2faf4;
+}
+
+.guided-step-item.step-done .guided-step-badge {
+  background: #236943;
+  color: #fff;
+}
+
+.guided-step-item.step-next {
+  border-color: #d8c28a;
+  background: #fffcf3;
+}
+
+.guided-step-item.step-next .guided-step-badge {
+  background: #b77b16;
+  color: #fff;
+}
+
+.ticket-complete-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid #ecf1ee;
+}
+
+.ticket-complete-hint {
+  margin: 0;
+  color: #6b7972;
+  font-size: 0.75rem;
+}
+
+.simple-section-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
 }

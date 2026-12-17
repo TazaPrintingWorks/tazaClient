@@ -73,6 +73,15 @@ interface FinancialReport {
     days61To90: string;
     over90: string;
   };
+  stockValuation?: Array<{
+    itemId: string;
+    sku: string | null;
+    itemName: string;
+    unit: string;
+    onHand: string;
+    averageUnitCost: string;
+    totalValue: string;
+  }>;
 }
 
 interface ReportResponse<T> {
@@ -297,6 +306,19 @@ export function ReportsPage({ language }: { language: Language }) {
           [text("aging31To60"), financial.agedReceivables.days31To60],
           [text("aging61To90"), financial.agedReceivables.days61To90],
           [text("agingOver90"), financial.agedReceivables.over90],
+        );
+      }
+      if (financial.stockValuation?.length) {
+        rows.push(
+          [],
+          [text("stockValuationTitle")],
+          [text("material"), text("stockOnHand"), text("averageUnitCost"), text("totalValue")],
+          ...financial.stockValuation.map((row) => [
+            row.itemName,
+            `${row.onHand} ${row.unit}`,
+            row.averageUnitCost,
+            row.totalValue,
+          ]),
         );
       }
     }
@@ -614,6 +636,19 @@ export function ReportsPage({ language }: { language: Language }) {
                           row.clientName,
                           numberFormatter.format(row.orderCount),
                           currencyFormatter.format(Number(row.totalAmount)),
+                        ])}
+                        emptyLabel={text("noReportData")}
+                      />
+                    )}
+                    {financial.stockValuation && (
+                      <ReportTable
+                        title={text("stockValuationTitle")}
+                        headers={[text("material"), text("stockOnHand"), text("averageUnitCost"), text("totalValue")]}
+                        rows={financial.stockValuation.map((row) => [
+                          row.itemName,
+                          `${row.onHand} ${row.unit}`,
+                          currencyFormatter.format(Number(row.averageUnitCost)),
+                          currencyFormatter.format(Number(row.totalValue)),
                         ])}
                         emptyLabel={text("noReportData")}
                       />

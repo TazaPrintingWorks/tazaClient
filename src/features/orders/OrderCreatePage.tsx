@@ -85,6 +85,9 @@ export function OrderCreatePage({ language }: { language: Language }) {
   const navigate = useNavigate();
   const text = (key: Parameters<typeof translate>[1]) => translate(language, key);
   const [clientId, setClientId] = useState("");
+  const [title, setTitle] = useState("");
+  const [priority, setPriority] = useState<"NORMAL" | "HIGH" | "URGENT">("NORMAL");
+  const [sampleRequired, setSampleRequired] = useState(true);
   const [category, setCategory] = useState<OrderCategory>("PRINTING");
   const [paymentTerms, setPaymentTerms] = useState<PaymentTerms>("FULL_UPFRONT");
   const [depositGate, setDepositGate] = useState<DepositGate>("BEFORE_PRODUCTION");
@@ -99,6 +102,9 @@ export function OrderCreatePage({ language }: { language: Language }) {
   const createMutation = useMutation({
     mutationFn: (body: {
       clientId: string;
+      title?: string;
+      priority: "NORMAL" | "HIGH" | "URGENT";
+      sampleRequired: boolean;
       category: OrderCategory;
       paymentTerms: PaymentTerms;
       depositGate: DepositGate;
@@ -175,6 +181,9 @@ export function OrderCreatePage({ language }: { language: Language }) {
     event.preventDefault();
     const body = {
       clientId,
+      ...(title.trim() ? { title: title.trim() } : {}),
+      priority,
+      sampleRequired,
       category,
       paymentTerms,
       depositGate,
@@ -257,6 +266,22 @@ export function OrderCreatePage({ language }: { language: Language }) {
             <label>
               <span>{text("dueDate")}</span>
               <input type="date" value={deliveryDeadline} onChange={(event) => setDeliveryDeadline(event.target.value)} />
+            </label>
+            <label>
+              <span>{text("orderTitleOptional")}</span>
+              <input maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} />
+            </label>
+            <label>
+              <span>{text("orderPriority")}</span>
+              <select value={priority} onChange={(event) => setPriority(event.target.value as "NORMAL" | "HIGH" | "URGENT")}>
+                <option value="NORMAL">{text("priorityNormal")}</option>
+                <option value="HIGH">{text("priorityHigh")}</option>
+                <option value="URGENT">{text("priorityUrgent")}</option>
+              </select>
+            </label>
+            <label className="checkbox-field" style={{ alignSelf: "end" }}>
+              <input type="checkbox" checked={sampleRequired} onChange={(event) => setSampleRequired(event.target.checked)} />
+              <span>{text("sampleRequiredOption")}</span>
             </label>
           </div>
         </section>

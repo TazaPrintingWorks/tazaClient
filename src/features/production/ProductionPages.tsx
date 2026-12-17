@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ClipboardList, PackageCheck, Printer, Upload } from "lucide-react";
+import { ArrowLeft, ClipboardList, Download, PackageCheck, Printer, Upload } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
@@ -31,6 +31,16 @@ interface ProductionTicket {
   id: string;
   orderId: string;
   orderNumber: string;
+  clientName?: string;
+  deliveryDeadline?: string | null;
+  approvedProof?: {
+    id: string;
+    version: number;
+    originalName: string;
+    mimeType: string;
+    downloadUrl: string;
+    thumbnailUrl?: string;
+  } | null;
   kind: "SAMPLE" | "MASS";
   status: TicketStatus;
   floorScope: TicketFloor;
@@ -186,6 +196,7 @@ export function ProductionTicketPage({ language }: { language: Language }) {
   const queryClient = useQueryClient();
   const text = (key: TranslationKey) => translate(language, key);
   const [pauseReason, setPauseReason] = useState("");
+  const [pauseFormOpen, setPauseFormOpen] = useState(false);
   const [assigneeId, setAssigneeId] = useState<string | undefined>();
   const [goodQuantity, setGoodQuantity] = useState("0");
   const [scrapQuantity, setScrapQuantity] = useState("0");
@@ -245,6 +256,7 @@ export function ProductionTicketPage({ language }: { language: Language }) {
     ),
     onSuccess: async () => {
       setPauseReason("");
+      setPauseFormOpen(false);
       await refreshTicket();
     },
   });
@@ -330,9 +342,23 @@ export function ProductionTicketPage({ language }: { language: Language }) {
     (total, output) => total + Number(output.goodQuantity) + Number(output.scrapQuantity),
     0,
   );
+  const targetNum = Number(ticket.targetQuantity);
+  const remainingQty = Math.max(0, Number((targetNum - outputTotal).toFixed(3)));
+  const hasSamplePhoto = ticket.kind !== "SAMPLE" || ticket.samplePhotos.length > 0;
+  const hasMatchedOutput = Math.abs(targetNum - outputTotal) < 0.0001;
+  const canComplete = hasSamplePhoto && hasMatchedOutput;
   const ticketActionError = mutationError
     ? getProductionErrorMessage(mutationError, text("apiUnavailable"))
     : null;
+
+  function updateGarmentSize(size: SizeKey, value: string) {
+    setGarmentSizes((values) => {
+      const next = { ...values, [size]: value };
+      const sum = garmentSizeKeys.reduce((total, key) => total + Math.max(0, Number(next[key] || 0)), 0);
+      setGoodQuantity(String(sum));
+      return next;
+    });
+  }
 
   function submitOutput(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -390,9 +416,45 @@ export function ProductionTicketPage({ language }: { language: Language }) {
       <section className="content-card production-form-card">
         <h3>{text("ticketDetails")}</h3>
         <div className="production-ticket-meta">
+          <span>{text("client")}: {ticket.clientName ?? "—"}</span>
+          <span>
+            {text("dueDate")}: {ticket.deliveryDeadline
+              ? formatDateForUser(ticket.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")
+              : "—"}
+          </span>
           <span>{text("assignedWorker")}: {ticket.assignedTo?.fullName ?? text("unassigned")}</span>
           <span>{text("outputHistory")}: {outputTotal} / {ticket.targetQuantity}</span>
         </div>
+        {ticket.approvedProof && (
+          <ApprovedProofCard proof={ticket.approvedProof} language={language} />
+        )}
+        {ticket.status === "IN_PROGRESS" && (
+          <div className="guided-steps" aria-label={text("ticketDetails")}>
+            {ticket.kind === "SAMPLE" && (
+              <div className={`guided-step-item ${hasSamplePhoto ? "step-done" : "step-next"}`}>
+                <span className="guided-step-badge">{hasSamplePhoto ? "✓" : "1"}</span>
+                <div>
+                  <strong>{text("samplePhoto")}</strong>
+                  <small>{hasSamplePhoto ? text("statusDone") : text("needSamplePhotoHint")}</small>
+                </div>
+              </div>
+            )}
+            <div className={`guided-step-item ${hasMatchedOutput ? "step-done" : hasSamplePhoto ? "step-next" : ""}`}>
+              <span className="guided-step-badge">{hasMatchedOutput ? "✓" : ticket.kind === "SAMPLE" ? "2" : "1"}</span>
+              <div>
+                <strong>{text("stepOutputTitle")}</strong>
+                <small>{outputTotal} / {ticket.targetQuantity} {ticket.line.unit}</small>
+              </div>
+            </div>
+            <div className={`guided-step-item ${canComplete ? "step-next" : ""}`}>
+              <span className="guided-step-badge">{ticket.kind === "SAMPLE" ? "3" : "2"}</span>
+              <div>
+                <strong>{text("stepFinishTitle")}</strong>
+                <small>{canComplete ? text("readyToFinishHint") : `${text("remainingLabel")}: ${remainingQty}`}</small>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="production-action-row">
           {(ticket.status === "QUEUED" || ticket.status === "ASSIGNED") && (
             <button className="primary-button" type="button" onClick={() => actionMutation.mutate("start")} disabled={actionMutation.isPending}>
@@ -400,27 +462,53 @@ export function ProductionTicketPage({ language }: { language: Language }) {
             </button>
           )}
           {ticket.status === "IN_PROGRESS" && (
-            <>
-              <button className="primary-button" type="button" onClick={() => actionMutation.mutate("complete")} disabled={actionMutation.isPending}>
-                {text("completeTicket")}
-              </button>
-              <form className="production-pause-form" onSubmit={(event) => {
-                event.preventDefault();
-                actionMutation.mutate("pause");
-              }}>
-                <input
-                  aria-label={text("pauseReason")}
-                  value={pauseReason}
-                  onChange={(event) => setPauseReason(event.target.value)}
-                  maxLength={500}
-                  placeholder={text("pauseReasonPlaceholder")}
-                  required
-                />
-                <button className="secondary-button" type="submit" disabled={!pauseReason.trim() || actionMutation.isPending}>
+            <div className="ticket-complete-bar" style={{ width: "100%" }}>
+              <div>
+                <p className="ticket-complete-hint">
+                  {!hasSamplePhoto
+                    ? text("needSamplePhotoHint")
+                    : !hasMatchedOutput
+                      ? text("needOutputHint")
+                      : text("readyToFinishHint")}
+                </p>
+              </div>
+              <div className="inventory-row-actions">
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => setPauseFormOpen((current) => !current)}
+                  disabled={actionMutation.isPending}
+                >
                   {text("pauseTicket")}
                 </button>
-              </form>
-            </>
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={() => actionMutation.mutate("complete")}
+                  disabled={!canComplete || actionMutation.isPending}
+                >
+                  {text("completeTicket")}
+                </button>
+              </div>
+            </div>
+          )}
+          {ticket.status === "IN_PROGRESS" && pauseFormOpen && (
+            <form className="production-pause-form" style={{ width: "100%" }} onSubmit={(event) => {
+              event.preventDefault();
+              actionMutation.mutate("pause");
+            }}>
+              <input
+                aria-label={text("pauseReason")}
+                value={pauseReason}
+                onChange={(event) => setPauseReason(event.target.value)}
+                maxLength={500}
+                placeholder={text("pauseReasonPlaceholder")}
+                required
+              />
+              <button className="secondary-button" type="submit" disabled={!pauseReason.trim() || actionMutation.isPending}>
+                {text("pauseTicket")}
+              </button>
+            </form>
           )}
           {ticket.status === "PAUSED" && (
             <button className="primary-button" type="button" onClick={() => actionMutation.mutate("resume")} disabled={actionMutation.isPending}>
@@ -455,14 +543,42 @@ export function ProductionTicketPage({ language }: { language: Language }) {
         </section>
       )}
 
-      {ticket.status === "IN_PROGRESS" && (
+      {ticket.status === "IN_PROGRESS" && !hasMatchedOutput && (
         <section className="content-card production-form-card">
-          <h3>{text("logOutput")}</h3>
+          <div className="card-heading">
+            <div>
+              <h3>{text("logOutput")}</h3>
+              <p>{text("remainingLabel")}: {remainingQty} {ticket.line.unit}</p>
+            </div>
+            {ticket.line.itemType !== "GARMENT" && remainingQty > 0 && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  setGoodQuantity(String(remainingQty));
+                  setScrapQuantity("0");
+                }}
+              >
+                {text("fillRemaining")} ({remainingQty})
+              </button>
+            )}
+          </div>
           <form className="page-stack" onSubmit={submitOutput}>
             <div className="production-quantity-grid">
               <label className="workflow-field">
-                <span>{text("goodQuantity")}</span>
-                <input type="number" min="0" step="0.001" value={goodQuantity} onChange={(event) => setGoodQuantity(event.target.value)} required />
+                <span>
+                  {text("goodQuantity")}
+                  {ticket.line.itemType === "GARMENT" ? ` (${text("autoTotalSizesHint")})` : ""}
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  value={goodQuantity}
+                  readOnly={ticket.line.itemType === "GARMENT"}
+                  onChange={(event) => setGoodQuantity(event.target.value)}
+                  required
+                />
               </label>
               <label className="workflow-field">
                 <span>{text("scrapQuantity")}</span>
@@ -481,7 +597,7 @@ export function ProductionTicketPage({ language }: { language: Language }) {
                         min="0"
                         step="1"
                         value={garmentSizes[size]}
-                        onChange={(event) => setGarmentSizes((values) => ({ ...values, [size]: event.target.value }))}
+                        onChange={(event) => updateGarmentSize(size, event.target.value)}
                       />
                     </label>
                   ))}
@@ -508,7 +624,7 @@ export function ProductionTicketPage({ language }: { language: Language }) {
           </ul>
         ) : <p>{text("noOutput")}</p>}
       </section>
-      {ticket.kind === "MASS" && ((ticket.materialUsage?.length ?? 0) > 0 || (canAssign && ["IN_PROGRESS", "PAUSED", "COMPLETED"].includes(ticket.status))) && (
+      {(ticket.kind === "MASS" || ticket.kind === "SAMPLE") && ((ticket.materialUsage?.length ?? 0) > 0 || (canAssign && ["IN_PROGRESS", "PAUSED", "COMPLETED"].includes(ticket.status))) && (
         <section className="content-card production-form-card">
           <h3>{text("materialUsageTitle")}</h3>
           {ticket.materialUsage && ticket.materialUsage.length > 0 && (
@@ -613,6 +729,69 @@ export function ProductionTicketPage({ language }: { language: Language }) {
         </section>
       )}
       {ticketActionError && <p className="form-error" role="alert">{ticketActionError}</p>}
+    </div>
+  );
+}
+
+function ApprovedProofCard({
+  proof,
+  language,
+}: {
+  proof: NonNullable<ProductionTicket["approvedProof"]>;
+  language: Language;
+}) {
+  const text = (key: TranslationKey) => translate(language, key);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewQuery = useQuery({
+    queryKey: ["production-proof-preview", proof.id],
+    queryFn: () => apiClient.requestBlob(proof.thumbnailUrl!),
+    enabled: Boolean(proof.thumbnailUrl),
+  });
+  const downloadMutation = useMutation({
+    mutationFn: async () => {
+      const blob = await apiClient.requestBlob(proof.downloadUrl);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = proof.originalName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+  });
+
+  useEffect(() => {
+    if (!previewQuery.data) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(previewQuery.data);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [previewQuery.data]);
+
+  return (
+    <div style={{ display: "flex", gap: "12px", alignItems: "center", marginTop: "12px", flexWrap: "wrap" }}>
+      {previewUrl && (
+        <img
+          src={previewUrl}
+          alt={proof.originalName}
+          style={{ maxWidth: "120px", maxHeight: "90px", borderRadius: "6px", border: "1px solid var(--line)" }}
+        />
+      )}
+      <div style={{ display: "grid", gap: "4px" }}>
+        <strong>{text("approvedDesignProof")} · {text("fileVersion")} {proof.version}</strong>
+        <small>{proof.originalName}</small>
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={downloadMutation.isPending}
+          onClick={() => downloadMutation.mutate()}
+        >
+          <Download size={14} /> {text("downloadApprovedProof")}
+        </button>
+      </div>
     </div>
   );
 }

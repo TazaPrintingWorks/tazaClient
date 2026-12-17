@@ -226,6 +226,12 @@ export function UserManagementPage({ language }: { language: Language }) {
     }
 
     if (editingId) {
+      if (form.password && (!meetsPasswordPolicy(form.password) || form.password !== form.confirmPassword)) {
+        setValidationMessage(
+          meetsPasswordPolicy(form.password) ? text("passwordMismatch") : text("passwordPolicyError"),
+        );
+        return;
+      }
       const selectedUser = usersQuery.data?.data.find((staff) => staff.id === editingId);
       if (selectedUser?.isActive && !form.isActive && !window.confirm(text("confirmDeactivateUser"))) {
         return;
@@ -238,6 +244,7 @@ export function UserManagementPage({ language }: { language: Language }) {
           phone: form.phone.trim() || null,
           role: form.role,
           isActive: form.isActive,
+          ...(form.password ? { password: form.password } : {}),
         },
       });
       return;
@@ -371,20 +378,32 @@ export function UserManagementPage({ language }: { language: Language }) {
                   <span>{text("assignedFloor")}</span>
                   <input value={text(selectedFloor === "OFFICE" ? "office" : selectedFloor === "PRINTING" ? "printing" : "garment")} readOnly aria-readonly="true" />
                 </label>
-                {!editingId && (
-                  <>
-                    <label>
-                      <span>{text("initialPassword")}</span>
-                      <input required type="password" minLength={14} maxLength={128} autoComplete="new-password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} />
-                    </label>
-                    <label>
-                      <span>{text("confirmPassword")}</span>
-                      <input required type="password" minLength={14} maxLength={128} autoComplete="new-password" value={form.confirmPassword} onChange={(event) => setForm((current) => ({ ...current, confirmPassword: event.target.value }))} />
-                    </label>
-                  </>
-                )}
+                <label>
+                  <span>{editingId ? text("newPassword") : text("initialPassword")}</span>
+                  <input
+                    required={!editingId}
+                    type="password"
+                    minLength={14}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    value={form.password}
+                    onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
+                  />
+                </label>
+                <label>
+                  <span>{text("confirmPassword")}</span>
+                  <input
+                    required={!editingId || Boolean(form.password)}
+                    type="password"
+                    minLength={14}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    value={form.confirmPassword}
+                    onChange={(event) => setForm((current) => ({ ...current, confirmPassword: event.target.value }))}
+                  />
+                </label>
               </div>
-              {!editingId && <p className="form-note">{text("passwordRequirements")}</p>}
+              <p className="form-note">{text("passwordRequirements")}</p>
               <p className="form-note">{text("roleFloorHelp")}</p>
               {editingId && (
                 <label className="user-active-toggle">
