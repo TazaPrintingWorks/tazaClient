@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, ClipboardList, Download, PackageCheck, Printer, Upload } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, ClipboardList, Download, PackageCheck, PauseCircle, Play, Printer, Upload, UserCheck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { useSession } from "../../auth/SessionContext";
 import { ActionDrawer } from "../../components/ui/ActionDrawer";
 import { BlockerNotice } from "../../components/ui/BlockerNotice";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar, usePagination } from "../../components/ui/PaginationBar";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { showSuccessToast } from "../../components/ui/ToastProvider";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 import { formatDateForUser } from "../../lib/dateFormat";
@@ -132,6 +134,22 @@ function getProductionErrorMessage(error: unknown, fallback: string) {
       : fallback;
 }
 
+function ticketBadgeTone(status: TicketStatus): "slate" | "amber" | "emerald" | "crimson" {
+  if (status === "COMPLETED") return "emerald";
+  if (status === "IN_PROGRESS") return "emerald";
+  if (status === "PAUSED") return "amber";
+  if (status === "WAITING_MATERIALS") return "crimson";
+  return "slate";
+}
+
+function ticketBadgeIcon(status: TicketStatus): "clock" | "play" | "pause" | "done" | "blocked" {
+  if (status === "COMPLETED") return "done";
+  if (status === "IN_PROGRESS") return "play";
+  if (status === "PAUSED") return "pause";
+  if (status === "WAITING_MATERIALS") return "blocked";
+  return "clock";
+}
+
 export function FloorTicketsPage({ language }: { language: Language }) {
   const { user } = useSession();
   const text = (key: TranslationKey) => translate(language, key);
@@ -142,6 +160,23 @@ export function FloorTicketsPage({ language }: { language: Language }) {
     queryFn: () => apiClient.request<{ data: ProductionTicket[] }>("/production/tickets"),
     refetchInterval: 30_000,
   });
+
+  const allTickets = query.data?.data ?? [];
+  const countActive = allTickets.filter((t) => t.status !== "COMPLETED").length;
+  const countInProgress = allTickets.filter((t) => t.status === "IN_PROGRESS").length;
+  const countPaused = allTickets.filter((t) => t.status === "PAUSED").length;
+  const countCompleted = allTickets.filter((t) => t.status === "COMPLETED").length;
+  const tickets = allTickets
+    .filter((ticket) => {
+      if (statusFilter === "ACTIVE") return ticket.status !== "COMPLETED";
+      if (statusFilter === "ALL") return true;
+      return ticket.status === statusFilter;
+    })
+    .sort((a, b) => {
+      const rank = (s: TicketStatus) => (s === "IN_PROGRESS" ? 0 : s === "PAUSED" ? 1 : s === "ASSIGNED" ? 2 : s === "QUEUED" ? 3 : 4);
+      return rank(a.status) - rank(b.status);
+    });
+  const { page, setPage, totalPages, pagedItems: pagedTickets } = usePagination(tickets, 10, statusFilter);
 
   if (query.isPending) return <p className="state-message">{text("loading")}</p>;
   if (query.error) {
@@ -154,13 +189,6 @@ export function FloorTicketsPage({ language }: { language: Language }) {
       </div>
     );
   }
-
-  const allTickets = query.data?.data ?? [];
-  const tickets = allTickets.filter((ticket) => {
-    if (statusFilter === "ACTIVE") return ticket.status !== "COMPLETED";
-    if (statusFilter === "ALL") return true;
-    return ticket.status === statusFilter;
-  });
 
   return (
     <div className="page-stack production-page">
@@ -180,11 +208,11 @@ export function FloorTicketsPage({ language }: { language: Language }) {
       {allTickets.length > 0 && (
         <div className="sub-pill-tabs" role="tablist" aria-label={text("floorTickets")}>
           {([
-            ["ACTIVE", text("activeOrders")],
-            ["IN_PROGRESS", text("ticketStatusInProgress")],
-            ["PAUSED", text("ticketStatusPaused")],
-            ["COMPLETED", text("ticketStatusCompleted")],
-            ["ALL", text("allStatuses")],
+            ["ACTIVE", `${text("activeOrders")} (${countActive})`],
+            ["IN_PROGRESS", `${text("ticketStatusInProgress")} (${countInProgress})`],
+            ["PAUSED", `${text("ticketStatusPaused")} (${countPaused})`],
+            ["COMPLETED", `${text("ticketStatusCompleted")} (${countCompleted})`],
+            ["ALL", `${text("allStatuses")} (${allTickets.length})`],
           ] as const).map(([key, label]) => (
             <button
               key={key}
@@ -198,35 +226,78 @@ export function FloorTicketsPage({ language }: { language: Language }) {
         </div>
       )}
 
-      {tickets.length ? (
-        <div className="production-ticket-list">
-          {tickets.map((ticket) => {
-            const goodTotal = ticket.outputs.reduce((sum, entry) => sum + Number(entry.goodQuantity), 0);
-            return (
-              <Link
-                className="production-ticket-card content-card"
-                to={`/floor-tickets/${encodeURIComponent(ticket.id)}`}
-                key={ticket.id}
-              >
-                <span className="production-ticket-icon">
-                  {ticket.floorScope === "PRINTING" ? <Printer size={19} /> : <PackageCheck size={19} />}
-                </span>
-                <span className="production-ticket-copy">
-                  <strong>{ticket.orderNumber} · {ticket.line.description}</strong>
-                  <small>
-                    {text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")} · {goodTotal} / {ticket.targetQuantity} {ticket.line.unit}
-                  </small>
-                  <small>{text("assignedWorker")}: {ticket.assignedTo?.fullName ?? text("unassigned")}</small>
-                  {ticket.pauseReason && <small className="danger-text">{ticket.pauseReason}</small>}
-                </span>
-                <StatusBadge label={text(ticketStatusKeys[ticket.status])} />
-                <span className="secondary-button">
-                  {text("openActionLabel")} <ArrowUpRight size={15} />
-                </span>
-              </Link>
-            );
-          })}
-        </div>
+      {pagedTickets.length ? (
+        <>
+          <div className="ticket-card-grid">
+            {pagedTickets.map((ticket) => {
+              const loggedTotal = ticket.outputs.reduce(
+                (sum, entry) => sum + Number(entry.goodQuantity) + Number(entry.scrapQuantity),
+                0,
+              );
+              const targetTotal = Math.max(0, Number(ticket.targetQuantity));
+              const pct = targetTotal > 0 ? Math.min(100, Math.round((loggedTotal / targetTotal) * 100)) : 0;
+              const remaining = Math.max(0, Number((targetTotal - loggedTotal).toFixed(3)));
+              const ctaLabel =
+                ticket.status === "QUEUED" || ticket.status === "ASSIGNED"
+                  ? text("startTicket")
+                  : ticket.status === "IN_PROGRESS"
+                    ? text("logOutput")
+                    : ticket.status === "PAUSED"
+                      ? text("resumeTicket")
+                      : text("openActionLabel");
+              return (
+                <Link
+                  className="content-card ticket-card-v2"
+                  to={`/floor-tickets/${encodeURIComponent(ticket.id)}`}
+                  key={ticket.id}
+                >
+                  <div className="ticket-card-v2-head">
+                    <div className="ticket-card-v2-badges">
+                      <span className="ticket-order-chip">{ticket.orderNumber}</span>
+                      <StatusBadge
+                        label={text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")}
+                        tone="neutral"
+                      />
+                    </div>
+                    <StatusBadge
+                      label={text(ticketStatusKeys[ticket.status])}
+                      tone={ticketBadgeTone(ticket.status)}
+                      icon={ticketBadgeIcon(ticket.status)}
+                    />
+                  </div>
+
+                  <div className="ticket-card-v2-body">
+                    <strong>{ticket.line.description}</strong>
+                    <div className="ticket-card-v2-meta">
+                      <span>{ticket.floorScope === "PRINTING" ? <Printer size={14} /> : <PackageCheck size={14} />} {ticket.assignedTo?.fullName ?? text("unassigned")}</span>
+                      {ticket.deliveryDeadline && (
+                        <span>{text("dueDate")}: {formatDateForUser(ticket.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")}</span>
+                      )}
+                    </div>
+                    {ticket.pauseReason && <small className="danger-text">{ticket.pauseReason}</small>}
+                  </div>
+
+                  <div className="ticket-progress-block">
+                    <div className="ticket-progress-labels">
+                      <span>{text("loggedQtyLabel")}: <strong>{loggedTotal} / {ticket.targetQuantity} {ticket.line.unit}</strong></span>
+                      <span>{remaining > 0 ? `${text("remainingLabel")}: ${remaining}` : `${pct}%`}</span>
+                    </div>
+                    <div className="ticket-progress-track" aria-hidden="true">
+                      <div className="ticket-progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+
+                  <div className="ticket-card-v2-footer">
+                    <span className={ticket.status === "COMPLETED" ? "secondary-button ticket-card-cta" : "primary-button ticket-card-cta"}>
+                      {ctaLabel} <ArrowUpRight size={15} />
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+          <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
+        </>
       ) : (
         <section className="content-card state-message">{text("noProductionTickets")}</section>
       )}
@@ -241,6 +312,9 @@ export function ProductionTicketPage({ language }: { language: Language }) {
   const text = (key: TranslationKey) => translate(language, key);
   const [pauseReason, setPauseReason] = useState("");
   const [pauseFormOpen, setPauseFormOpen] = useState(false);
+  const [assignDrawerOpen, setAssignDrawerOpen] = useState(false);
+  const [showPhotoForm, setShowPhotoForm] = useState(false);
+  const [ticketTab, setTicketTab] = useState<"work" | "proof" | "history">("work");
   const [assigneeId, setAssigneeId] = useState<string | undefined>();
   const [goodQuantity, setGoodQuantity] = useState("0");
   const [scrapQuantity, setScrapQuantity] = useState("0");
@@ -288,7 +362,11 @@ export function ProductionTicketPage({ language }: { language: Language }) {
         }),
       },
     ),
-    onSuccess: refreshTicket,
+    onSuccess: async () => {
+      setAssignDrawerOpen(false);
+      showSuccessToast(text("toastAssignmentSaved"));
+      await refreshTicket();
+    },
   });
   const actionMutation = useMutation({
     mutationFn: (action: "start" | "pause" | "resume" | "complete") => apiClient.request(
@@ -298,9 +376,18 @@ export function ProductionTicketPage({ language }: { language: Language }) {
         body: JSON.stringify(action === "pause" ? { action, reason: pauseReason } : { action }),
       },
     ),
-    onSuccess: async () => {
+    onSuccess: async (_data, action) => {
       setPauseReason("");
       setPauseFormOpen(false);
+      const toastKey =
+        action === "start"
+          ? "toastTicketStarted"
+          : action === "pause"
+            ? "toastTicketPaused"
+            : action === "resume"
+              ? "toastTicketResumed"
+              : "toastTicketCompleted";
+      showSuccessToast(text(toastKey));
       await refreshTicket();
     },
   });
@@ -322,6 +409,7 @@ export function ProductionTicketPage({ language }: { language: Language }) {
       setGoodQuantity("0");
       setScrapQuantity("0");
       setGarmentSizes({ S: "0", M: "0", L: "0", XL: "0", "2XL": "0", "3XL": "0" });
+      showSuccessToast(text("toastOutputSaved"));
       await refreshTicket();
     },
   });
@@ -345,6 +433,8 @@ export function ProductionTicketPage({ language }: { language: Language }) {
     },
     onSuccess: async () => {
       setSamplePhoto(null);
+      setShowPhotoForm(false);
+      showSuccessToast(text("toastSamplePhotoUploaded"));
       await refreshTicket();
     },
   });
@@ -366,6 +456,7 @@ export function ProductionTicketPage({ language }: { language: Language }) {
       setAdjQuantity("");
       setAdjNotes("");
       setAdjNotice(text("usageAdjusted"));
+      showSuccessToast(text("usageAdjusted"));
       await queryClient.invalidateQueries({ queryKey: ["inventory"] });
       await refreshTicket();
     },
@@ -388,12 +479,56 @@ export function ProductionTicketPage({ language }: { language: Language }) {
   );
   const targetNum = Number(ticket.targetQuantity);
   const remainingQty = Math.max(0, Number((targetNum - outputTotal).toFixed(3)));
+  const progressPct = targetNum > 0 ? Math.min(100, Math.round((outputTotal / targetNum) * 100)) : 0;
   const hasSamplePhoto = ticket.kind !== "SAMPLE" || ticket.samplePhotos.length > 0;
   const hasMatchedOutput = Math.abs(targetNum - outputTotal) < 0.0001;
   const canComplete = hasSamplePhoto && hasMatchedOutput;
-  const ticketActionError = mutationError
+  const enteredOutputTotal = Number(goodQuantity || 0) + Number(scrapQuantity || 0);
+  const outputNotPositive = enteredOutputTotal <= 0;
+  const outputExceedsRemaining = enteredOutputTotal > remainingQty + 0.0001;
+  const isActiveJobConflict =
+    mutationError instanceof ApiError && mutationError.code === "ACTIVE_JOB_IN_PROGRESS";
+  const ticketActionError = mutationError && !isActiveJobConflict
     ? getProductionErrorMessage(mutationError, text("apiUnavailable"))
     : null;
+
+  function fillRemainingOutput() {
+    if (!ticket || remainingQty <= 0) return;
+    setScrapQuantity("0");
+    if (ticket.line.itemType !== "GARMENT") {
+      setGoodQuantity(String(remainingQty));
+      return;
+    }
+    const spec = ticket.line.specification;
+    const rawTargets =
+      spec && typeof spec === "object" && !Array.isArray(spec) && "sizeQuantities" in spec
+        ? (spec as { sizeQuantities?: Record<string, unknown> }).sizeQuantities
+        : null;
+    const nextSizes: Record<SizeKey, string> = {
+      S: "0", M: "0", L: "0", XL: "0", "2XL": "0", "3XL": "0",
+    };
+    const loggedBySize = ticket.outputs.reduce<Record<SizeKey, number>>(
+      (acc, output) => {
+        for (const key of garmentSizeKeys) {
+          acc[key] += Number(output.garmentSizes?.[key] ?? 0);
+        }
+        return acc;
+      },
+      { S: 0, M: 0, L: 0, XL: 0, "2XL": 0, "3XL": 0 },
+    );
+    let budget = Math.floor(remainingQty);
+    for (const key of garmentSizeKeys) {
+      if (budget <= 0) break;
+      const ordered = Number(rawTargets?.[key] ?? 0);
+      const avail = Math.max(0, ordered - loggedBySize[key]);
+      const alloc = Math.min(avail, budget);
+      nextSizes[key] = String(alloc);
+      budget -= alloc;
+    }
+    const allocatedTotal = garmentSizeKeys.reduce((sum, key) => sum + Number(nextSizes[key]), 0);
+    setGarmentSizes(nextSizes);
+    setGoodQuantity(String(allocatedTotal));
+  }
 
   function updateGarmentSize(size: SizeKey, value: string) {
     setGarmentSizes((values) => {
@@ -406,6 +541,7 @@ export function ProductionTicketPage({ language }: { language: Language }) {
 
   function submitOutput(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (outputNotPositive || outputExceedsRemaining) return;
     outputMutation.mutate();
   }
 
@@ -414,10 +550,27 @@ export function ProductionTicketPage({ language }: { language: Language }) {
       <PageHeader
         backTo="/floor-tickets"
         backLabel={text("floorTickets")}
-        eyebrow={text("ticketDetails")}
-        title={`${ticket.orderNumber} · ${ticket.line.description}`}
-        subtitle={`${text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")} · ${text("ticketTarget")}: ${ticket.targetQuantity} ${ticket.line.unit}`}
-        secondaryActions={<StatusBadge label={text(ticketStatusKeys[ticket.status])} />}
+        eyebrow={`${ticket.orderNumber} · ${text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")}`}
+        title={ticket.line.description}
+        subtitle={`${ticket.clientName ?? "—"} · ${ticket.assignedTo?.fullName ?? text("unassigned")}`}
+        secondaryActions={
+          <div className="inventory-row-actions">
+            {canAssign && ticket.status !== "COMPLETED" && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setAssignDrawerOpen(true)}
+              >
+                <UserCheck size={15} /> {text("assignTicket")}
+              </button>
+            )}
+            <StatusBadge
+              label={text(ticketStatusKeys[ticket.status])}
+              tone={ticketBadgeTone(ticket.status)}
+              icon={ticketBadgeIcon(ticket.status)}
+            />
+          </div>
+        }
       />
 
       {ticket.status === "WAITING_MATERIALS" && (
@@ -428,123 +581,412 @@ export function ProductionTicketPage({ language }: { language: Language }) {
         />
       )}
       {ticket.pauseReason && (
+        <BlockerNotice reason={`${text("pauseReason")}: ${ticket.pauseReason}`} />
+      )}
+      {isActiveJobConflict && (
         <BlockerNotice
-          reason={`${text("pauseReason")}: ${ticket.pauseReason}`}
+          reason={mutationError.message || text("activeJobBlockedHint")}
+          action={(
+            <Link className="secondary-button" to="/floor-tickets">
+              {text("openActiveJobBtn")}
+            </Link>
+          )}
         />
       )}
 
-      {canAssign && (ticket.status === "QUEUED" || ticket.status === "ASSIGNED") && (
-        <section className="content-card production-form-card">
-          <h3>{text("assignTicket")}</h3>
-          <form
-            className="production-inline-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              assignmentMutation.mutate();
-            }}
-          >
-            <label className="workflow-field">
-              <span>{text("assignedWorker")}</span>
-              <select value={assigneeId ?? ticket.assignedTo?.id ?? ""} onChange={(event) => setAssigneeId(event.target.value)}>
-                <option value="">{text("unassigned")}</option>
-                {(workersQuery.data?.data ?? []).map((worker) => (
-                  <option value={worker.id} key={worker.id}>{worker.fullName}</option>
-                ))}
-              </select>
-            </label>
-            <button className="secondary-button" type="submit" disabled={assignmentMutation.isPending || workersQuery.isPending}>
-              {text("assignTicket")}
-            </button>
-          </form>
-        </section>
-      )}
-
-      <section className="content-card production-form-card">
-        <h3>{text("ticketDetails")}</h3>
-        <div className="production-ticket-meta">
-          <span>{text("client")}: {ticket.clientName ?? "—"}</span>
-          <span>
-            {text("dueDate")}: {ticket.deliveryDeadline
-              ? formatDateForUser(ticket.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")
-              : "—"}
-          </span>
-          <span>{text("assignedWorker")}: {ticket.assignedTo?.fullName ?? text("unassigned")}</span>
-          <span>{text("outputHistory")}: {outputTotal} / {ticket.targetQuantity}</span>
-        </div>
-        {ticket.approvedProof && (
-          <ApprovedProofCard proof={ticket.approvedProof} language={language} />
-        )}
-        {ticket.status === "IN_PROGRESS" && (
-          <div className="guided-steps" aria-label={text("ticketDetails")}>
-            {ticket.kind === "SAMPLE" && (
-              <div className={`guided-step-item ${hasSamplePhoto ? "step-done" : "step-next"}`}>
-                <span className="guided-step-badge">{hasSamplePhoto ? "✓" : "1"}</span>
-                <div>
-                  <strong>{text("samplePhoto")}</strong>
-                  <small>{hasSamplePhoto ? text("statusDone") : text("needSamplePhotoHint")}</small>
-                </div>
-              </div>
-            )}
-            <div className={`guided-step-item ${hasMatchedOutput ? "step-done" : hasSamplePhoto ? "step-next" : ""}`}>
-              <span className="guided-step-badge">{hasMatchedOutput ? "✓" : ticket.kind === "SAMPLE" ? "2" : "1"}</span>
-              <div>
-                <strong>{text("stepOutputTitle")}</strong>
-                <small>{outputTotal} / {ticket.targetQuantity} {ticket.line.unit}</small>
-              </div>
-            </div>
-            <div className={`guided-step-item ${canComplete ? "step-next" : ""}`}>
-              <span className="guided-step-badge">{ticket.kind === "SAMPLE" ? "3" : "2"}</span>
-              <div>
-                <strong>{text("stepFinishTitle")}</strong>
-                <small>{canComplete ? text("readyToFinishHint") : `${text("remainingLabel")}: ${remainingQty}`}</small>
-              </div>
-            </div>
+      <section className="content-card ticket-hero-card">
+        <div className="ticket-hero-summary">
+          <div className="ticket-progress-labels">
+            <span>
+              {text("loggedQtyLabel")}: <strong>{outputTotal} / {ticket.targetQuantity} {ticket.line.unit}</strong>
+            </span>
+            <span>
+              {remainingQty > 0 ? `${remainingQty} ${ticket.line.unit} ${text("remainingUnitsShort")}` : "100%"}
+            </span>
           </div>
-        )}
-        <div className="production-action-row">
-          {(ticket.status === "QUEUED" || ticket.status === "ASSIGNED") && (
-            <button className="primary-button" type="button" onClick={() => actionMutation.mutate("start")} disabled={actionMutation.isPending}>
-              {text("startTicket")}
-            </button>
-          )}
-          {ticket.status === "IN_PROGRESS" && (
-            <div className="ticket-complete-bar" style={{ width: "100%" }}>
-              <div>
-                <p className="ticket-complete-hint">
-                  {!hasSamplePhoto
-                    ? text("needSamplePhotoHint")
-                    : !hasMatchedOutput
-                      ? text("needOutputHint")
-                      : text("readyToFinishHint")}
-                </p>
-              </div>
-              <div className="inventory-row-actions">
+          <div className="ticket-progress-track ticket-progress-track-lg" aria-label={`${progressPct}%`}>
+            <div className="ticket-progress-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+        </div>
+
+        <div className="ticket-active-step-bar">
+          <div className="ticket-active-step-copy">
+            <span className="eyebrow">{text("nextStepTitle")}</span>
+            <strong>
+              {ticket.status === "QUEUED" || ticket.status === "ASSIGNED"
+                ? text("productionStepStart")
+                : ticket.status === "PAUSED"
+                  ? text("resumeJobBtn")
+                  : ticket.status === "COMPLETED"
+                    ? text("ticketStatusCompleted")
+                    : !hasSamplePhoto
+                      ? text("productionStepSamplePhoto")
+                      : !hasMatchedOutput
+                        ? text("productionStepLogOutput")
+                        : text("productionStepFinish")}
+            </strong>
+          </div>
+          <div className="ticket-hero-actions">
+            {(ticket.status === "QUEUED" || ticket.status === "ASSIGNED") && (
+              <button className="primary-button ticket-big-btn" type="button" onClick={() => actionMutation.mutate("start")} disabled={actionMutation.isPending}>
+                <Play size={17} /> {text("productionStepStart")}
+              </button>
+            )}
+            {ticket.status === "PAUSED" && (
+              <button className="primary-button ticket-big-btn" type="button" onClick={() => actionMutation.mutate("resume")} disabled={actionMutation.isPending}>
+                <Play size={17} /> {text("resumeJobBtn")}
+              </button>
+            )}
+            {ticket.status === "IN_PROGRESS" && (
+              <>
+                {canComplete && (
+                  <button
+                    className="primary-button ticket-big-btn"
+                    type="button"
+                    onClick={() => actionMutation.mutate("complete")}
+                    disabled={actionMutation.isPending}
+                  >
+                    <CheckCircle2 size={17} /> {text("productionStepFinish")}
+                  </button>
+                )}
                 <button
                   className="secondary-button"
                   type="button"
-                  onClick={() => setPauseFormOpen((current) => !current)}
+                  onClick={() => setPauseFormOpen(true)}
                   disabled={actionMutation.isPending}
                 >
-                  {text("pauseTicket")}
+                  <PauseCircle size={16} /> {text("holdJobWithReason")}
                 </button>
-                <button
-                  className="primary-button"
-                  type="button"
-                  onClick={() => actionMutation.mutate("complete")}
-                  disabled={!canComplete || actionMutation.isPending}
-                >
-                  {text("completeTicket")}
-                </button>
-              </div>
-            </div>
-          )}
-          {ticket.status === "PAUSED" && (
-            <button className="primary-button" type="button" onClick={() => actionMutation.mutate("resume")} disabled={actionMutation.isPending}>
-              {text("resumeTicket")}
-            </button>
-          )}
+              </>
+            )}
+          </div>
         </div>
       </section>
+
+      {ticketActionError && <p className="form-error" role="alert">{ticketActionError}</p>}
+
+      <div className="order-section-tabs" role="tablist" aria-label={text("ticketDetails")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={ticketTab === "work"}
+          className={`order-section-tab${ticketTab === "work" ? " active" : ""}`}
+          onClick={() => setTicketTab("work")}
+        >
+          {text("workAndOutputTab")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={ticketTab === "proof"}
+          className={`order-section-tab${ticketTab === "proof" ? " active" : ""}`}
+          onClick={() => setTicketTab("proof")}
+        >
+          {text("proofAndDetailsTab")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={ticketTab === "history"}
+          className={`order-section-tab${ticketTab === "history" ? " active" : ""}`}
+          onClick={() => setTicketTab("history")}
+        >
+          {text("historyAndMaterialsTab")} ({ticket.outputs.length})
+        </button>
+      </div>
+
+      {ticketTab === "work" && (
+        <div className="page-stack">
+          {ticket.status === "IN_PROGRESS" && ticket.kind === "SAMPLE" && ticket.samplePhotos.length > 0 && !showPhotoForm && (
+            <section className="content-card ticket-photo-verified-bar">
+              <div className="ticket-photo-verified-info">
+                <CheckCircle2 size={18} className="verified-icon" aria-hidden="true" />
+                <div>
+                  <strong>{text("samplePhotoVerified")}</strong>
+                  <small>
+                    {ticket.samplePhotos[ticket.samplePhotos.length - 1]?.originalName} · {text("fileVersion")}{" "}
+                    {ticket.samplePhotos[ticket.samplePhotos.length - 1]?.version}
+                  </small>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="secondary-button compact-btn"
+                onClick={() => setShowPhotoForm(true)}
+              >
+                {text("updateSamplePhoto")}
+              </button>
+            </section>
+          )}
+
+          {ticket.status === "IN_PROGRESS" && ticket.kind === "SAMPLE" && (ticket.samplePhotos.length === 0 || showPhotoForm) && (
+            <section className="content-card production-form-card">
+              <div className="card-heading">
+                <div>
+                  <h3>{text("samplePhoto")}</h3>
+                  <p>{text("samplePhotoHelp")}</p>
+                </div>
+                {showPhotoForm && (
+                  <button
+                    type="button"
+                    className="secondary-button compact-btn"
+                    onClick={() => setShowPhotoForm(false)}
+                  >
+                    {text("cancel")}
+                  </button>
+                )}
+              </div>
+              <form
+                className="production-inline-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  photoMutation.mutate();
+                }}
+              >
+                <label className="secondary-button file-picker-button">
+                  <Upload size={16} />
+                  <span>{samplePhoto ? samplePhoto.name : text("chooseSamplePhoto")}</span>
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                    onChange={(event) => setSamplePhoto(event.target.files?.[0] ?? null)}
+                  />
+                </label>
+                <button className="primary-button ticket-big-btn" type="submit" disabled={!samplePhoto || photoMutation.isPending}>
+                  <Upload size={16} /> {photoMutation.isPending ? text("uploadingFile") : text("uploadSamplePhoto")}
+                </button>
+              </form>
+            </section>
+          )}
+
+          {ticket.status === "IN_PROGRESS" && hasSamplePhoto && !hasMatchedOutput ? (
+            <section className="content-card production-form-card">
+              <div className="card-heading">
+                <div>
+                  <h3>{text("logOutput")}</h3>
+                  <p>{text("remainingLabel")}: {remainingQty} {ticket.line.unit}</p>
+                </div>
+                {remainingQty > 0 && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={fillRemainingOutput}
+                  >
+                    {text("fillRemainingQty")} ({remainingQty})
+                  </button>
+                )}
+              </div>
+              <form className="page-stack" onSubmit={submitOutput}>
+                <div className="production-quantity-grid">
+                  <label className="workflow-field">
+                    <span>
+                      {text("goodQuantity")}
+                      {ticket.line.itemType === "GARMENT" ? ` (${text("autoTotalSizesHint")})` : ""}
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.001"
+                      value={goodQuantity}
+                      readOnly={ticket.line.itemType === "GARMENT"}
+                      onChange={(event) => setGoodQuantity(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="workflow-field">
+                    <span>{text("scrapQuantity")}</span>
+                    <input type="number" min="0" step="0.001" value={scrapQuantity} onChange={(event) => setScrapQuantity(event.target.value)} required />
+                  </label>
+                </div>
+                {ticket.line.itemType === "GARMENT" && (
+                  <fieldset className="workflow-field production-size-fieldset">
+                    <legend>{text("garmentSizeBreakdown")}</legend>
+                    <div className="production-size-grid">
+                      {garmentSizeKeys.map((size) => (
+                        <label key={size}>
+                          <span>{size}</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={garmentSizes[size]}
+                            onChange={(event) => updateGarmentSize(size, event.target.value)}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+                {outputExceedsRemaining && (
+                  <p className="inline-form-error" role="alert">{text("outputExceedsRemaining")}</p>
+                )}
+                <button
+                  className="primary-button ticket-big-btn"
+                  type="submit"
+                  disabled={outputMutation.isPending || outputNotPositive || outputExceedsRemaining}
+                >
+                  <ClipboardList size={17} /> {outputMutation.isPending ? text("saving") : text("saveOutput")}
+                </button>
+              </form>
+            </section>
+          ) : (
+            <section className="content-card">
+              <p className="ticket-complete-hint">
+                {ticket.status === "COMPLETED"
+                  ? text("ticketStatusCompleted")
+                  : canComplete
+                    ? text("readyToFinishHint")
+                    : text("needSamplePhotoHint")}
+              </p>
+            </section>
+          )}
+        </div>
+      )}
+
+      {ticketTab === "proof" && (
+        <section className="content-card production-form-card">
+          <h3>{text("ticketDetails")}</h3>
+          <div className="production-ticket-meta">
+            <span>{text("client")}: {ticket.clientName ?? "—"}</span>
+            <span>
+              {text("dueDate")}: {ticket.deliveryDeadline
+                ? formatDateForUser(ticket.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")
+                : "—"}
+            </span>
+            <span>{text("assignedWorker")}: {ticket.assignedTo?.fullName ?? text("unassigned")}</span>
+            <span>{text("floor")}: {ticket.floorScope === "PRINTING" ? text("largeFormat") : text("garment")}</span>
+          </div>
+          {ticket.approvedProof ? (
+            <ApprovedProofCard proof={ticket.approvedProof} language={language} />
+          ) : (
+            <p className="dashboard-empty-inline">{text("noDesignFiles")}</p>
+          )}
+        </section>
+      )}
+
+      {ticketTab === "history" && (
+        <div className="page-stack">
+          <section className="content-card production-form-card">
+            <h3>{text("outputHistory")}</h3>
+            {ticket.outputs.length ? (
+              <ul className="production-output-list">
+                {ticket.outputs.map((output) => (
+                  <li key={output.id}>
+                    <strong>{text("goodQuantity")}: {output.goodQuantity} · {text("scrapQuantity")}: {output.scrapQuantity}</strong>
+                    <small>{output.reportedBy.fullName} · {formatDateForUser(output.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
+                  </li>
+                ))}
+              </ul>
+            ) : <p>{text("noOutput")}</p>}
+          </section>
+
+          {(ticket.kind === "MASS" || ticket.kind === "SAMPLE") && ((ticket.materialUsage?.length ?? 0) > 0 || (canAssign && ["IN_PROGRESS", "PAUSED", "COMPLETED"].includes(ticket.status))) && (
+            <section className="content-card production-form-card">
+              <h3>{text("materialUsageTitle")}</h3>
+              {ticket.materialUsage && ticket.materialUsage.length > 0 && (
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{text("material")}</th>
+                        <th>{text("plannedQty")}</th>
+                        <th>{text("actualUsedQty")}</th>
+                        <th>{text("returnedQty")}</th>
+                        <th>{text("varianceQty")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ticket.materialUsage.map((row) => (
+                        <tr key={row.itemId}>
+                          <td><strong>{row.itemName}</strong></td>
+                          <td>{row.plannedQuantity} {row.unit}</td>
+                          <td>{row.actualUsedQuantity} {row.unit}</td>
+                          <td>{row.returnedQuantity} {row.unit}</td>
+                          <td>{row.varianceQuantity} {row.unit}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {canAssign &&
+                ["IN_PROGRESS", "PAUSED", "COMPLETED"].includes(ticket.status) &&
+                (ticket.activeItems?.length ?? 0) > 0 &&
+                (ticket.floorLocations?.length ?? 0) > 0 && (
+                  <form
+                    className="production-inline-form"
+                    style={{ marginTop: "14px" }}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setAdjNotice("");
+                      usageMutation.mutate();
+                    }}
+                  >
+                    <label className="workflow-field">
+                      <span>{text("material")}</span>
+                      <select
+                        value={adjItemId || ticket.activeItems?.[0]?.id || ""}
+                        onChange={(event) => setAdjItemId(event.target.value)}
+                      >
+                        {ticket.activeItems?.map((item) => (
+                          <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="workflow-field">
+                      <span>{text("location")}</span>
+                      <select
+                        value={adjLocationId || ticket.floorLocations?.[0]?.id || ""}
+                        onChange={(event) => setAdjLocationId(event.target.value)}
+                      >
+                        {ticket.floorLocations?.map((loc) => (
+                          <option key={loc.id} value={loc.id}>{loc.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="workflow-field">
+                      <span>{text("reportType")}</span>
+                      <select
+                        value={adjType}
+                        onChange={(event) => setAdjType(event.target.value as "EXTRA_ISSUE" | "RETURN")}
+                      >
+                        <option value="EXTRA_ISSUE">{text("extraIssue")}</option>
+                        <option value="RETURN">{text("returnUnused")}</option>
+                      </select>
+                    </label>
+                    <label className="workflow-field">
+                      <span>{text("quantity")}</span>
+                      <input
+                        required
+                        inputMode="decimal"
+                        pattern="^\d+(\.\d{1,3})?$"
+                        placeholder="1.000"
+                        value={adjQuantity}
+                        onChange={(event) => setAdjQuantity(event.target.value)}
+                      />
+                    </label>
+                    <label className="workflow-field">
+                      <span>{text("notes")}</span>
+                      <input
+                        value={adjNotes}
+                        onChange={(event) => setAdjNotes(event.target.value)}
+                      />
+                    </label>
+                    <button
+                      className="secondary-button"
+                      type="submit"
+                      disabled={usageMutation.isPending || Number(adjQuantity) <= 0}
+                    >
+                      {text("adjustUsage")}
+                    </button>
+                  </form>
+                )}
+              {adjNotice && <p className="form-feedback success" role="status">{adjNotice}</p>}
+            </section>
+          )}
+        </div>
+      )}
+
       <ActionDrawer
         open={ticket.status === "IN_PROGRESS" && pauseFormOpen}
         title={text("pauseTicket")}
@@ -580,217 +1022,37 @@ export function ProductionTicketPage({ language }: { language: Language }) {
         </form>
       </ActionDrawer>
 
-      {ticket.status === "IN_PROGRESS" && ticket.kind === "SAMPLE" && (
-        <section className="content-card production-form-card">
-          <h3>{text("samplePhoto")}</h3>
-          <p>{text("samplePhotoHelp")}</p>
-          <form className="production-inline-form" onSubmit={(event) => {
+      <ActionDrawer
+        open={canAssign && assignDrawerOpen}
+        title={text("assignTicket")}
+        subtitle={`${ticket.orderNumber} · ${ticket.line.description}`}
+        closeLabel={text("closeDialogLabel")}
+        onClose={() => setAssignDrawerOpen(false)}
+      >
+        <form
+          className="page-stack"
+          onSubmit={(event) => {
             event.preventDefault();
-            photoMutation.mutate();
-          }}>
-            <input
-              type="file"
-              accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-              onChange={(event) => setSamplePhoto(event.target.files?.[0] ?? null)}
-            />
-            <button className="secondary-button" type="submit" disabled={!samplePhoto || photoMutation.isPending}>
-              <Upload size={15} /> {photoMutation.isPending ? text("uploadingFile") : text("uploadSamplePhoto")}
+            assignmentMutation.mutate();
+          }}
+        >
+          <label className="workflow-field">
+            <span>{text("assignedWorker")}</span>
+            <select value={assigneeId ?? ticket.assignedTo?.id ?? ""} onChange={(event) => setAssigneeId(event.target.value)}>
+              <option value="">{text("unassigned")}</option>
+              {(workersQuery.data?.data ?? []).map((worker) => (
+                <option value={worker.id} key={worker.id}>{worker.fullName}</option>
+              ))}
+            </select>
+          </label>
+          <div className="form-actions">
+            <button type="button" className="secondary-button" onClick={() => setAssignDrawerOpen(false)}>{text("cancel")}</button>
+            <button className="primary-button" type="submit" disabled={assignmentMutation.isPending || workersQuery.isPending}>
+              {assignmentMutation.isPending ? text("saving") : text("assignTicket")}
             </button>
-          </form>
-          {ticket.samplePhotos.length > 0 && (
-            <ul className="production-photo-list">
-              {ticket.samplePhotos.map((photo) => <li key={photo.id}>{photo.originalName} · {text("fileVersion")} {photo.version}</li>)}
-            </ul>
-          )}
-        </section>
-      )}
-
-      {ticket.status === "IN_PROGRESS" && !hasMatchedOutput && (
-        <section className="content-card production-form-card">
-          <div className="card-heading">
-            <div>
-              <h3>{text("logOutput")}</h3>
-              <p>{text("remainingLabel")}: {remainingQty} {ticket.line.unit}</p>
-            </div>
-            {ticket.line.itemType !== "GARMENT" && remainingQty > 0 && (
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => {
-                  setGoodQuantity(String(remainingQty));
-                  setScrapQuantity("0");
-                }}
-              >
-                {text("fillRemaining")} ({remainingQty})
-              </button>
-            )}
           </div>
-          <form className="page-stack" onSubmit={submitOutput}>
-            <div className="production-quantity-grid">
-              <label className="workflow-field">
-                <span>
-                  {text("goodQuantity")}
-                  {ticket.line.itemType === "GARMENT" ? ` (${text("autoTotalSizesHint")})` : ""}
-                </span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.001"
-                  value={goodQuantity}
-                  readOnly={ticket.line.itemType === "GARMENT"}
-                  onChange={(event) => setGoodQuantity(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="workflow-field">
-                <span>{text("scrapQuantity")}</span>
-                <input type="number" min="0" step="0.001" value={scrapQuantity} onChange={(event) => setScrapQuantity(event.target.value)} required />
-              </label>
-            </div>
-            {ticket.line.itemType === "GARMENT" && (
-              <fieldset className="workflow-field production-size-fieldset">
-                <legend>{text("garmentSizeBreakdown")}</legend>
-                <div className="production-size-grid">
-                  {garmentSizeKeys.map((size) => (
-                    <label key={size}>
-                      <span>{size}</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
-                        value={garmentSizes[size]}
-                        onChange={(event) => updateGarmentSize(size, event.target.value)}
-                      />
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            <button className="primary-button" type="submit" disabled={outputMutation.isPending}>
-              <ClipboardList size={16} /> {outputMutation.isPending ? text("saving") : text("saveOutput")}
-            </button>
-          </form>
-        </section>
-      )}
-
-      <section className="content-card production-form-card">
-        <h3>{text("outputHistory")}</h3>
-        {ticket.outputs.length ? (
-          <ul className="production-output-list">
-            {ticket.outputs.map((output) => (
-              <li key={output.id}>
-                <strong>{text("goodQuantity")}: {output.goodQuantity} · {text("scrapQuantity")}: {output.scrapQuantity}</strong>
-                <small>{output.reportedBy.fullName} · {formatDateForUser(output.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
-              </li>
-            ))}
-          </ul>
-        ) : <p>{text("noOutput")}</p>}
-      </section>
-      {(ticket.kind === "MASS" || ticket.kind === "SAMPLE") && ((ticket.materialUsage?.length ?? 0) > 0 || (canAssign && ["IN_PROGRESS", "PAUSED", "COMPLETED"].includes(ticket.status))) && (
-        <section className="content-card production-form-card">
-          <h3>{text("materialUsageTitle")}</h3>
-          {ticket.materialUsage && ticket.materialUsage.length > 0 && (
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{text("material")}</th>
-                    <th>{text("plannedQty")}</th>
-                    <th>{text("actualUsedQty")}</th>
-                    <th>{text("returnedQty")}</th>
-                    <th>{text("varianceQty")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ticket.materialUsage.map((row) => (
-                    <tr key={row.itemId}>
-                      <td><strong>{row.itemName}</strong></td>
-                      <td>{row.plannedQuantity} {row.unit}</td>
-                      <td>{row.actualUsedQuantity} {row.unit}</td>
-                      <td>{row.returnedQuantity} {row.unit}</td>
-                      <td>{row.varianceQuantity} {row.unit}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {canAssign &&
-            ["IN_PROGRESS", "PAUSED", "COMPLETED"].includes(ticket.status) &&
-            (ticket.activeItems?.length ?? 0) > 0 &&
-            (ticket.floorLocations?.length ?? 0) > 0 && (
-              <form
-                className="production-inline-form"
-                style={{ marginTop: "14px" }}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setAdjNotice("");
-                  usageMutation.mutate();
-                }}
-              >
-                <label className="workflow-field">
-                  <span>{text("material")}</span>
-                  <select
-                    value={adjItemId || ticket.activeItems?.[0]?.id || ""}
-                    onChange={(event) => setAdjItemId(event.target.value)}
-                  >
-                    {ticket.activeItems?.map((item) => (
-                      <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="workflow-field">
-                  <span>{text("location")}</span>
-                  <select
-                    value={adjLocationId || ticket.floorLocations?.[0]?.id || ""}
-                    onChange={(event) => setAdjLocationId(event.target.value)}
-                  >
-                    {ticket.floorLocations?.map((loc) => (
-                      <option key={loc.id} value={loc.id}>{loc.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="workflow-field">
-                  <span>{text("reportType")}</span>
-                  <select
-                    value={adjType}
-                    onChange={(event) => setAdjType(event.target.value as "EXTRA_ISSUE" | "RETURN")}
-                  >
-                    <option value="EXTRA_ISSUE">{text("extraIssue")}</option>
-                    <option value="RETURN">{text("returnUnused")}</option>
-                  </select>
-                </label>
-                <label className="workflow-field">
-                  <span>{text("quantity")}</span>
-                  <input
-                    required
-                    inputMode="decimal"
-                    pattern="^\d+(\.\d{1,3})?$"
-                    placeholder="1.000"
-                    value={adjQuantity}
-                    onChange={(event) => setAdjQuantity(event.target.value)}
-                  />
-                </label>
-                <label className="workflow-field">
-                  <span>{text("notes")}</span>
-                  <input
-                    value={adjNotes}
-                    onChange={(event) => setAdjNotes(event.target.value)}
-                  />
-                </label>
-                <button
-                  className="secondary-button"
-                  type="submit"
-                  disabled={usageMutation.isPending || !adjQuantity.trim()}
-                >
-                  {text("adjustUsage")}
-                </button>
-              </form>
-            )}
-          {adjNotice && <p className="form-feedback success" role="status">{adjNotice}</p>}
-        </section>
-      )}
-      {ticketActionError && <p className="form-error" role="alert">{ticketActionError}</p>}
+        </form>
+      </ActionDrawer>
     </div>
   );
 }
@@ -865,6 +1127,8 @@ export function OutputLoggerPage({ language }: { language: Language }) {
     queryFn: () => apiClient.request<{ data: ProductionTicket[] }>("/production/tickets?status=IN_PROGRESS"),
     refetchInterval: 30_000,
   });
+  const tickets = query.data?.data ?? [];
+  const { page, setPage, totalPages, pagedItems: pagedTickets } = usePagination(tickets, 10);
   if (query.isPending) return <p className="state-message">{text("loading")}</p>;
   if (query.error) {
     return (
@@ -874,29 +1138,56 @@ export function OutputLoggerPage({ language }: { language: Language }) {
       </div>
     );
   }
-  const tickets = query.data?.data ?? [];
   return (
     <div className="page-stack production-page">
-      <div className="page-heading-row">
-        <div>
-          <p className="page-eyebrow">{text("productionGroup")}</p>
-          <h2>{text("outputLogger")}</h2>
-          <p>{text("productionTicketsDescription")}</p>
-        </div>
-      </div>
-      {tickets.length ? (
-        <div className="production-ticket-list">
-          {tickets.map((ticket) => (
-            <Link className="production-ticket-card content-card" to={`/floor-tickets/${encodeURIComponent(ticket.id)}`} key={ticket.id}>
-              <span className="production-ticket-icon"><ClipboardList size={18} /></span>
-              <span className="production-ticket-copy">
-                <strong>{ticket.orderNumber} · {ticket.line.description}</strong>
-                <small>{text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")} · {ticket.assignedTo?.fullName ?? text("unassigned")}</small>
-              </span>
-              <span className="secondary-button">{text("logOutput")}</span>
-            </Link>
-          ))}
-        </div>
+      <PageHeader
+        eyebrow={text("productionGroup")}
+        title={text("outputLogger")}
+        subtitle={text("productionTicketsDescription")}
+      />
+      {pagedTickets.length ? (
+        <>
+          <div className="ticket-card-grid">
+            {pagedTickets.map((ticket) => {
+              const loggedTotal = ticket.outputs.reduce(
+                (sum, entry) => sum + Number(entry.goodQuantity) + Number(entry.scrapQuantity),
+                0,
+              );
+              const targetTotal = Math.max(0, Number(ticket.targetQuantity));
+              const pct = targetTotal > 0 ? Math.min(100, Math.round((loggedTotal / targetTotal) * 100)) : 0;
+              return (
+                <Link className="content-card ticket-card-v2" to={`/floor-tickets/${encodeURIComponent(ticket.id)}`} key={ticket.id}>
+                  <div className="ticket-card-v2-head">
+                    <div className="ticket-card-v2-badges">
+                      <span className="ticket-order-chip">{ticket.orderNumber}</span>
+                      <StatusBadge label={text(ticket.kind === "SAMPLE" ? "ticketKindSample" : "ticketKindMass")} tone="neutral" />
+                    </div>
+                    <StatusBadge label={text(ticketStatusKeys[ticket.status])} tone="emerald" icon="play" />
+                  </div>
+                  <div className="ticket-card-v2-body">
+                    <strong>{ticket.line.description}</strong>
+                    <small>{ticket.assignedTo?.fullName ?? text("unassigned")}</small>
+                  </div>
+                  <div className="ticket-progress-block">
+                    <div className="ticket-progress-labels">
+                      <span>{text("loggedQtyLabel")}: <strong>{loggedTotal} / {ticket.targetQuantity} {ticket.line.unit}</strong></span>
+                      <span>{pct}%</span>
+                    </div>
+                    <div className="ticket-progress-track" aria-hidden="true">
+                      <div className="ticket-progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                  <div className="ticket-card-v2-footer">
+                    <span className="primary-button ticket-card-cta">
+                      <ClipboardList size={15} /> {text("logOutput")}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+          <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
+        </>
       ) : <section className="content-card state-message">{text("noOutput")}</section>}
     </div>
   );

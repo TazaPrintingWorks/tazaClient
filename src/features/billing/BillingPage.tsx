@@ -5,7 +5,9 @@ import { useSession } from "../../auth/SessionContext";
 import { ActionDrawer } from "../../components/ui/ActionDrawer";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar, usePagination } from "../../components/ui/PaginationBar";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { showSuccessToast } from "../../components/ui/ToastProvider";
 import { ApiError, apiClient, openProtectedFile, uploadBinaryFile } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 import { formatDateForUser } from "../../lib/dateFormat";
@@ -190,6 +192,34 @@ export function BillingPage({ language }: { language: Language }) {
       queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
     ]);
   };
+  const invalidateWithToast = async () => {
+    showSuccessToast(translate(language, "toastBillingSaved"));
+    await invalidate();
+  };
+
+  const openInvoices = overview?.invoices.filter((invoice) => Number(invoice.balanceDue) > 0) ?? [];
+  const paymentHistory = (overview?.invoices ?? [])
+    .flatMap((invoice) => invoice.payments.map((payment) => ({
+      ...payment,
+      invoiceNumber: invoice.invoiceNumber,
+      orderNumber: invoice.orderNumber,
+      clientName: invoice.clientName,
+      chequeStatus: payment.cheque?.events[payment.cheque.events.length - 1]?.type ?? "RECORDED",
+    })))
+    .sort((left, right) => right.receivedAt.localeCompare(left.receivedAt));
+  const chequePayments = paymentHistory.filter((payment) => payment.cheque !== null);
+  const creditQueue = (overview?.orders ?? []).filter(
+    (order) => order.status !== "CANCELLED" && order.status !== "DELIVERED_AND_CLOSED",
+  );
+  const deliveryQueue = (overview?.orders ?? []).filter(
+    (order) => order.status === "PRODUCTION_COMPLETED" || order.status === "READY_FOR_DELIVERY",
+  );
+
+  const invoicePagination = usePagination(openInvoices, 10, activeTab);
+  const paymentPagination = usePagination(paymentHistory, 10, activeTab);
+  const chequePagination = usePagination(chequePayments, 10, activeTab);
+  const creditPagination = usePagination(creditQueue, 10, activeTab);
+  const deliveryPagination = usePagination(deliveryQueue, 10, activeTab);
 
   if (overviewQuery.isPending) {
     return <section className="content-card state-message" role="status">{text("Loading billing…", "የክፍያ መረጃ በመጫን ላይ…")}</section>;
@@ -205,18 +235,6 @@ export function BillingPage({ language }: { language: Language }) {
     );
   }
 
-  const openInvoices = overview.invoices.filter((invoice) => Number(invoice.balanceDue) > 0);
-  const paymentHistory = overview.invoices
-    .flatMap((invoice) => invoice.payments.map((payment) => ({
-      ...payment,
-      invoiceNumber: invoice.invoiceNumber,
-      orderNumber: invoice.orderNumber,
-      clientName: invoice.clientName,
-      chequeStatus: payment.cheque?.events[payment.cheque.events.length - 1]?.type ?? "RECORDED",
-    })))
-    .sort((left, right) => right.receivedAt.localeCompare(left.receivedAt))
-    .slice(0, 50);
-  const chequePayments = paymentHistory.filter((payment) => payment.cheque !== null);
   const chequesInTransit = chequePayments.filter(
     (payment) => payment.chequeStatus === "RECEIVED" || payment.chequeStatus === "DEPOSITED",
   );
@@ -231,12 +249,6 @@ export function BillingPage({ language }: { language: Language }) {
   const ordersForFinal = overview.orders.filter((order) =>
     ["MASS_PRODUCTION", "PRODUCTION_COMPLETED"].includes(order.status) &&
     !overview.invoices.some((invoice) => invoice.orderId === order.id && invoice.kind === "FINAL"),
-  );
-  const deliveryQueue = overview.orders.filter(
-    (order) => order.status === "PRODUCTION_COMPLETED" || order.status === "READY_FOR_DELIVERY",
-  );
-  const creditQueue = overview.orders.filter(
-    (order) => order.status !== "CANCELLED" && order.status !== "DELIVERED_AND_CLOSED",
   );
 
   return (
@@ -407,7 +419,7 @@ export function BillingPage({ language }: { language: Language }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {openInvoices.map((invoice) => (
+                      {invoicePagination.pagedItems.map((invoice) => (
                         <tr key={invoice.id}>
                           <td><strong>{invoice.invoiceNumber}</strong></td>
                           <td>
@@ -441,7 +453,7 @@ export function BillingPage({ language }: { language: Language }) {
                   </table>
                 </div>
                 <div className="mobile-summary-list">
-                  {openInvoices.map((invoice) => (
+                  {invoicePagination.pagedItems.map((invoice) => (
                     <article className="mobile-summary-card" key={`mobile-inv-${invoice.id}`}>
                       <div className="mobile-summary-top">
                         <div>
@@ -465,6 +477,12 @@ export function BillingPage({ language }: { language: Language }) {
                     </article>
                   ))}
                 </div>
+                <PaginationBar
+                  language={language}
+                  page={invoicePagination.page}
+                  totalPages={invoicePagination.totalPages}
+                  onPageChange={invoicePagination.setPage}
+                />
               </>
             )}
           </section>
@@ -496,7 +514,7 @@ export function BillingPage({ language }: { language: Language }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {paymentHistory.map((payment) => (
+                    {paymentPagination.pagedItems.map((payment) => (
                       <tr key={payment.id}>
                         <td>{payment.receivedAt.slice(0, 10)}</td>
                         <td>
@@ -541,7 +559,7 @@ export function BillingPage({ language }: { language: Language }) {
                 </table>
               </div>
               <div className="mobile-summary-list">
-                {paymentHistory.map((payment) => (
+                {paymentPagination.pagedItems.map((payment) => (
                   <article className="mobile-summary-card" key={`mobile-pay-${payment.id}`}>
                     <div className="mobile-summary-top">
                       <div>
@@ -571,6 +589,12 @@ export function BillingPage({ language }: { language: Language }) {
                   </article>
                 ))}
               </div>
+              <PaginationBar
+                language={language}
+                page={paymentPagination.page}
+                totalPages={paymentPagination.totalPages}
+                onPageChange={paymentPagination.setPage}
+              />
             </>
           )}
         </section>
@@ -587,30 +611,38 @@ export function BillingPage({ language }: { language: Language }) {
           {chequePayments.length === 0 ? (
             <p className="billing-empty">{text("No cheque payments recorded.", "የቼክ ክፍያዎች የሉም።")}</p>
           ) : (
-            <div className="compact-action-list">
-              {chequePayments.map((payment) => (
-                <div className="billing-payment-row" key={`cheque-${payment.id}`}>
-                  <div>
-                    <strong>{payment.cheque!.chequeNumber} · {payment.cheque!.bankName} · {money(payment.amount)}</strong>
-                    <span>{payment.orderNumber} · {payment.clientName} · {payment.invoiceNumber}</span>
-                    <StatusBadge
-                      label={payment.chequeStatus.replace(/_/g, " ")}
-                      tone={
-                        payment.chequeStatus === "CLEARED"
-                          ? "emerald"
-                          : payment.chequeStatus === "BOUNCED"
-                            ? "crimson"
-                            : "amber"
-                      }
-                      icon={payment.chequeStatus === "CLEARED" ? "done" : payment.chequeStatus === "BOUNCED" ? "danger" : "clock"}
-                    />
+            <>
+              <div className="compact-action-list">
+                {chequePagination.pagedItems.map((payment) => (
+                  <div className="billing-payment-row" key={`cheque-${payment.id}`}>
+                    <div>
+                      <strong>{payment.cheque!.chequeNumber} · {payment.cheque!.bankName} · {money(payment.amount)}</strong>
+                      <span>{payment.orderNumber} · {payment.clientName} · {payment.invoiceNumber}</span>
+                      <StatusBadge
+                        label={payment.chequeStatus.replace(/_/g, " ")}
+                        tone={
+                          payment.chequeStatus === "CLEARED"
+                            ? "emerald"
+                            : payment.chequeStatus === "BOUNCED"
+                              ? "crimson"
+                              : "amber"
+                        }
+                        icon={payment.chequeStatus === "CLEARED" ? "done" : payment.chequeStatus === "BOUNCED" ? "danger" : "clock"}
+                      />
+                    </div>
+                    {canManage && payment.cheque && !["CLEARED", "BOUNCED"].includes(payment.chequeStatus) && (
+                      <ChequeActions cheque={payment.cheque} language={language} onSuccess={invalidateWithToast} />
+                    )}
                   </div>
-                  {canManage && payment.cheque && !["CLEARED", "BOUNCED"].includes(payment.chequeStatus) && (
-                    <ChequeActions cheque={payment.cheque} language={language} onSuccess={invalidate} />
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <PaginationBar
+                language={language}
+                page={chequePagination.page}
+                totalPages={chequePagination.totalPages}
+                onPageChange={chequePagination.setPage}
+              />
+            </>
           )}
         </section>
       )}
@@ -639,31 +671,39 @@ export function BillingPage({ language }: { language: Language }) {
           {creditQueue.length === 0 ? (
             <p className="billing-empty">{text("No active orders eligible for credit.", "ለብድር ፈቃድ የሚቀርቡ ትዕዛዞች የሉም።")}</p>
           ) : (
-            <div className="compact-action-list">
-              {creditQueue.map((order) => {
-                const activeCredit = order.creditAuthorizations.reduce((total, item) => total + Number(item.amount), 0);
-                return (
-                  <div className="billing-draft-row" key={order.id}>
-                    <div>
-                      <strong>{order.orderNumber} · {order.client.name}</strong>
-                      <small className="table-subline">
-                        {text("Order total", "ጠቅላላ")}: {money(order.totalAmount)} · {text("Credit limit", "የብድር ገደብ")}: {money(order.client.creditLimit)}
-                        {activeCredit > 0 ? ` · ${text("Authorized", "የተፈቀደ")}: ${money(activeCredit.toFixed(2))}` : ""}
-                      </small>
+            <>
+              <div className="compact-action-list">
+                {creditPagination.pagedItems.map((order) => {
+                  const activeCredit = order.creditAuthorizations.reduce((total, item) => total + Number(item.amount), 0);
+                  return (
+                    <div className="billing-draft-row" key={order.id}>
+                      <div>
+                        <strong>{order.orderNumber} · {order.client.name}</strong>
+                        <small className="table-subline">
+                          {text("Order total", "ጠቅላላ")}: {money(order.totalAmount)} · {text("Credit limit", "የብድር ገደብ")}: {money(order.client.creditLimit)}
+                          {activeCredit > 0 ? ` · ${text("Authorized", "የተፈቀደ")}: ${money(activeCredit.toFixed(2))}` : ""}
+                        </small>
+                      </div>
+                      {activeCredit >= Number(order.totalAmount) ? (
+                        <StatusBadge label={text("Authorized", "የተፈቀደ")} tone="emerald" icon="done" />
+                      ) : Number(order.client.creditLimit) <= 0 ? (
+                        <StatusBadge label={text("No credit limit", "የብድር ገደብ የለም")} tone="neutral" />
+                      ) : (
+                        <button type="button" className="secondary-button" onClick={() => setCreditTarget(order)}>
+                          {text("Authorize credit", "ብድር ፍቀድ")}
+                        </button>
+                      )}
                     </div>
-                    {activeCredit >= Number(order.totalAmount) ? (
-                      <StatusBadge label={text("Authorized", "የተፈቀደ")} tone="emerald" icon="done" />
-                    ) : Number(order.client.creditLimit) <= 0 ? (
-                      <StatusBadge label={text("No credit limit", "የብድር ገደብ የለም")} tone="neutral" />
-                    ) : (
-                      <button type="button" className="secondary-button" onClick={() => setCreditTarget(order)}>
-                        {text("Authorize credit", "ብድር ፍቀድ")}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+              <PaginationBar
+                language={language}
+                page={creditPagination.page}
+                totalPages={creditPagination.totalPages}
+                onPageChange={creditPagination.setPage}
+              />
+            </>
           )}
         </section>
       )}
@@ -680,19 +720,27 @@ export function BillingPage({ language }: { language: Language }) {
             {deliveryQueue.length === 0 ? (
               <p className="billing-empty">{text("No orders waiting for dispatch.", "ለማድረስ የሚጠባበቁ ትዕዛዞች የሉም።")}</p>
             ) : (
-              <div className="compact-action-list">
-                {deliveryQueue.map((order) => (
-                  <DeliveryOrderSummaryRow
-                    key={order.id}
-                    order={order}
-                    invoices={overview.invoices.filter((invoice) => invoice.orderId === order.id)}
-                    canManage={canManage}
-                    language={language}
-                    onSuccess={invalidate}
-                    onOpenDrawer={() => setDeliveryTarget(order)}
-                  />
-                ))}
-              </div>
+              <>
+                <div className="compact-action-list">
+                  {deliveryPagination.pagedItems.map((order) => (
+                    <DeliveryOrderSummaryRow
+                      key={order.id}
+                      order={order}
+                      invoices={overview.invoices.filter((invoice) => invoice.orderId === order.id)}
+                      canManage={canManage}
+                      language={language}
+                      onSuccess={invalidateWithToast}
+                      onOpenDrawer={() => setDeliveryTarget(order)}
+                    />
+                  ))}
+                </div>
+                <PaginationBar
+                  language={language}
+                  page={deliveryPagination.page}
+                  totalPages={deliveryPagination.totalPages}
+                  onPageChange={deliveryPagination.setPage}
+                />
+              </>
             )}
           </section>
 
@@ -766,7 +814,7 @@ export function BillingPage({ language }: { language: Language }) {
             language={language}
             onSuccess={async () => {
               setIssueTarget(null);
-              await invalidate();
+              await invalidateWithToast();
             }}
           />
         )}
@@ -785,7 +833,7 @@ export function BillingPage({ language }: { language: Language }) {
             language={language}
             onSuccess={async () => {
               setPaymentTarget(null);
-              await invalidate();
+              await invalidateWithToast();
             }}
           />
         )}
@@ -803,7 +851,7 @@ export function BillingPage({ language }: { language: Language }) {
             language={language}
             onSuccess={async () => {
               setCreditTarget(null);
-              await invalidate();
+              await invalidateWithToast();
             }}
           />
         )}
@@ -822,9 +870,7 @@ export function BillingPage({ language }: { language: Language }) {
             canManage={canManage}
             canCloseEarly={canManage && isManager}
             language={language}
-            onSuccess={async () => {
-              await invalidate();
-            }}
+            onSuccess={invalidateWithToast}
             onPrint={(id) => {
               setDeliveryTarget(null);
               setPrintDeliveryId(id);
@@ -845,7 +891,7 @@ export function BillingPage({ language }: { language: Language }) {
             language={language}
             onSuccess={async () => {
               setSettlementTarget(null);
-              await invalidate();
+              await invalidateWithToast();
             }}
           />
         )}
@@ -957,9 +1003,29 @@ function IssueInvoiceForm({
   onSuccess: () => Promise<void>;
 }) {
   const text = useBillingText(language);
-  const [amount, setAmount] = useState("");
+  const isFullUpfront = kind === "DEPOSIT" && order.paymentTerms === "FULL_UPFRONT";
+  const orderTotalNum = Math.max(0, Number(order.totalAmount));
+  const [amount, setAmount] = useState(() =>
+    kind !== "DEPOSIT"
+      ? order.totalAmount
+      : isFullUpfront
+        ? order.totalAmount
+        : (orderTotalNum * 0.5).toFixed(2),
+  );
   const [dueAt, setDueAt] = useState("");
   const [error, setError] = useState("");
+  useEffect(() => {
+    setAmount(
+      kind !== "DEPOSIT"
+        ? order.totalAmount
+        : isFullUpfront
+          ? order.totalAmount
+          : (orderTotalNum * 0.5).toFixed(2),
+    );
+  }, [order.id, order.totalAmount, kind, isFullUpfront, orderTotalNum]);
+  const amountNum = Number(amount || 0);
+  const invalidDeposit = kind === "DEPOSIT" && (amountNum <= 0 || amountNum > orderTotalNum + 0.001);
+  const remainingForFinal = Math.max(0, orderTotalNum - amountNum);
   const mutation = useMutation({
     mutationFn: () => apiClient.request(`/billing/orders/${encodeURIComponent(order.id)}/invoices/${kind.toLowerCase()}`, {
       method: "POST",
@@ -979,27 +1045,59 @@ function IssueInvoiceForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (invalidDeposit) return;
     mutation.mutate();
   }
 
   return (
     <form className="billing-order-form" onSubmit={submit}>
       <div className="billing-order-summary">
-        <strong>{order.orderNumber}</strong>
+        <strong>{order.orderNumber} · {money(order.totalAmount)}</strong>
         <span>{order.client.name}</span>
-        <small>{kind === "DEPOSIT" ? text("Deposit invoice", "ቅድመ ክፍያ ደረሰኝ") : text("Final invoice", "የመጨረሻ ደረሰኝ")}</small>
+        <small>
+          {kind === "DEPOSIT" ? text("Deposit invoice", "ቅድመ ክፍያ ደረሰኝ") : text("Final invoice", "የመጨረሻ ደረሰኝ")}
+          {isFullUpfront ? ` · ${text("Full upfront requires 100%", "ሙሉ ቅድመ ክፍያ 100% ይጠይቃል")}` : ""}
+        </small>
       </div>
       {kind === "DEPOSIT" && (
-        <label>
-          {text("Deposit amount", "የቅድመ ክፍያ መጠን")}
-          <input required min="0.01" max={order.totalAmount} step="0.01" type="number" value={amount} onChange={(event) => setAmount(event.target.value)} />
-        </label>
+        <>
+          {!isFullUpfront && (
+            <div className="inventory-row-actions">
+              {[0.25, 0.5, 1].map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setAmount((orderTotalNum * pct).toFixed(2))}
+                >
+                  {Math.round(pct * 100)}%
+                </button>
+              ))}
+            </div>
+          )}
+          <label>
+            {text("Deposit amount", "የቅድመ ክፍያ መጠን")}
+            <input
+              required
+              min="0.01"
+              max={order.totalAmount}
+              step="0.01"
+              type="number"
+              readOnly={isFullUpfront}
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+          </label>
+          <p className="form-note">
+            {text("Remaining for final invoice", "ለመጨረሻ ደረሰኝ የሚቀር")}: {money(remainingForFinal.toFixed(2))}
+          </p>
+        </>
       )}
       <label>
         {text("Due date (optional)", "የክፍያ ቀን (አማራጭ)")}
         <input type="date" value={dueAt} onChange={(event) => setDueAt(event.target.value)} />
       </label>
-      <button className="primary-button" type="submit" disabled={mutation.isPending}>
+      <button className="primary-button" type="submit" disabled={mutation.isPending || invalidDeposit}>
         {mutation.isPending ? text("Issuing…", "በማዘጋጀት ላይ…") : text("Issue invoice", "ደረሰኝ ያዘጋጁ")}
       </button>
       {error && <span className="form-error" role="alert">{error}</span>}
@@ -1115,8 +1213,14 @@ function PaymentForm({
     },
     onError: (cause) => setError(errorText(cause, text("Could not record payment.", "ክፍያውን መመዝገብ አልተቻለም።"))),
   });
+  const collectCap = Number(invoice.availableToCollect);
+  const enteredPaymentNum = Number(amount || 0);
+  const invalidPaymentAmount = enteredPaymentNum <= 0 || enteredPaymentNum > collectCap + 0.001;
+  const remainingAfterPayment = Math.max(0, collectCap - enteredPaymentNum);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (invalidPaymentAmount) return;
     mutation.mutate();
   }
   return (
@@ -1125,6 +1229,15 @@ function PaymentForm({
         {text("Amount", "መጠን")}
         <input required min="0.01" max={invoice.availableToCollect} step="0.01" type="number" value={amount} onChange={(event) => setAmount(event.target.value)} />
       </label>
+      <p className="form-note">
+        {text("Available to collect", "መሰብሰብ የሚቻል")}: {money(invoice.availableToCollect)} ·{" "}
+        {text("Remaining after payment", "ከክፍያ በኋላ የሚቀር")}: {money(remainingAfterPayment.toFixed(2))}
+      </p>
+      {invalidPaymentAmount && (
+        <p className="inline-form-error" role="alert">
+          {text("Enter an amount between 0.01 and the remaining invoice balance.", "ከ 0.01 እስከ ቀሪው የደረሰኝ መጠን ያስገቡ።")}
+        </p>
+      )}
       <label>
         {text("Method", "ዘዴ")}
         <select value={method} onChange={(event) => setMethod(event.target.value as InvoicePayment["method"])}>
@@ -1142,10 +1255,39 @@ function PaymentForm({
         <label>{text("Reference", "ማጣቀሻ")}<input maxLength={120} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
       )}
       <label>{text("Fiscal receipt #", "የፊስካል ደረሰኝ ቁጥር")}<input maxLength={80} value={fiscalReceiptNumber} onChange={(event) => setFiscalReceiptNumber(event.target.value)} /></label>
+      <div className="inventory-row-actions">
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={enteredPaymentNum <= 0}
+          onClick={() => setVatAmount(((enteredPaymentNum * 15) / 115).toFixed(2))}
+        >
+          {text("15% VAT (incl.)", "15% ተ.እ.ታ (ከድምር)")}
+        </button>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={enteredPaymentNum <= 0}
+          onClick={() => setVatAmount((enteredPaymentNum * 0.15).toFixed(2))}
+        >
+          {text("15% VAT", "15% ተ.እ.ታ")}
+        </button>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={enteredPaymentNum <= 0}
+          onClick={() => {
+            const base = Number(vatAmount || 0) > 0 ? enteredPaymentNum / 1.15 : enteredPaymentNum;
+            setWithholdingAmount((base * 0.02).toFixed(2));
+          }}
+        >
+          {text("2% WHT", "2% ቅድመ ግብር")}
+        </button>
+      </div>
       <label>{text("VAT (ETB)", "ተ.እ.ታ (ETB)")}<input min="0" step="0.01" type="number" value={vatAmount} onChange={(event) => setVatAmount(event.target.value)} /></label>
       <label>{text("Withholding (ETB)", "ቅድመ ግብር (ETB)")}<input min="0" step="0.01" type="number" value={withholdingAmount} onChange={(event) => setWithholdingAmount(event.target.value)} /></label>
       <label>{text("Receipt photo / scan (optional)", "የደረሰኝ ፎቶ (አማራጭ)")}<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(event) => setReceiptFile(event.target.files?.[0] ?? null)} /></label>
-      <button className="secondary-button" type="submit" disabled={mutation.isPending}>
+      <button className="primary-button" type="submit" disabled={mutation.isPending || invalidPaymentAmount}>
         {mutation.isPending ? text("Saving…", "በማስቀመጥ ላይ…") : text("Record payment", "ክፍያ መዝግብ")}
       </button>
       {error && <span className="form-error" role="alert">{error}</span>}
@@ -1293,11 +1435,32 @@ function CreditAuthorizationForm({
           </small>
         ))}
       </div>
-      <label>{text("Amount to authorize", "የሚፈቀድ መጠን")}<input required min="0.01" max={Math.max(0, Number(order.totalAmount) - activeCredit)} step="0.01" type="number" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
-      <label>{text("Reason", "ምክንያት")}<input required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-      <button className="secondary-button" type="submit" disabled={mutation.isPending}>
-        {text("Authorize", "ፍቀድ")}
-      </button>
+      {(() => {
+        const remainingCreditCap = Math.max(0, Math.min(Number(order.client.creditLimit), Number(order.totalAmount) - activeCredit));
+        const creditNum = Number(amount || 0);
+        const invalidCredit = creditNum <= 0 || creditNum > remainingCreditCap + 0.001;
+        return (
+          <>
+            <label>
+              {text("Amount to authorize", "የሚፈቀድ መጠን")}
+              <input required min="0.01" max={remainingCreditCap.toFixed(2)} step="0.01" type="number" value={amount} onChange={(event) => setAmount(event.target.value)} />
+            </label>
+            <div className="inventory-row-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setAmount(remainingCreditCap.toFixed(2))}
+              >
+                {text("Max eligible", "ከፍተኛው የሚፈቀድ")} ({money(remainingCreditCap.toFixed(2))})
+              </button>
+            </div>
+            <label>{text("Reason", "ምክንያት")}<input required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+            <button className="primary-button" type="submit" disabled={mutation.isPending || invalidCredit}>
+              {text("Authorize", "ፍቀድ")}
+            </button>
+          </>
+        );
+      })()}
       {error && <span className="form-error" role="alert">{error}</span>}
     </form>
   );

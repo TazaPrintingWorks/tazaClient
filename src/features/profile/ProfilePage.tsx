@@ -1,5 +1,6 @@
 import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { showErrorToast, showSuccessToast } from "../../components/ui/ToastProvider";
 import { UserRound } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSession } from "../../auth/SessionContext";
@@ -94,8 +95,11 @@ export function ProfilePage({ language }: { language: Language }) {
       });
       await refreshUser();
       setProfileMessage(text("profileUpdated"));
+      showSuccessToast(text("profileUpdated"));
     } catch (error) {
-      setProfileError(error instanceof ApiError ? error.message : text("saveFailed"));
+      const msg = error instanceof ApiError ? error.message : text("saveFailed");
+      setProfileError(msg);
+      showErrorToast(msg);
     } finally {
       setSavingProfile(false);
     }
@@ -119,8 +123,11 @@ export function ProfilePage({ language }: { language: Language }) {
       setNewPassword("");
       setConfirmPassword("");
       setPasswordMessage(text("passwordChanged"));
+      showSuccessToast(text("passwordChanged"));
     } catch (error) {
-      setPasswordError(error instanceof ApiError ? error.message : text("saveFailed"));
+      const msg = error instanceof ApiError ? error.message : text("saveFailed");
+      setPasswordError(msg);
+      showErrorToast(msg);
     } finally {
       setSavingPassword(false);
     }

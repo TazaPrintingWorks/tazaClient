@@ -1,7 +1,7 @@
 import type { Language } from "./translations";
 
 export type CalendarPreference = "GREGORIAN" | "ETHIOPIAN";
-export type DateDisplayStyle = "date" | "fullDate" | "dateTime" | "time";
+export type DateDisplayStyle = "date" | "fullDate" | "dateTime" | "time" | "digitalTime";
 
 /**
  * Formats a date using the signed-in user's language and calendar preference.
@@ -30,9 +30,11 @@ export function formatDateForUser(
     ? { ...common, weekday: "long", year: "numeric", month: "long", day: "numeric" }
     : style === "dateTime"
       ? { ...common, year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }
-      : style === "time"
-        ? { ...common, hour: "2-digit", minute: "2-digit" }
-        : { ...common, year: "numeric", month: "short", day: "numeric" };
+      : style === "digitalTime"
+        ? { ...common, hour: "2-digit", minute: "2-digit", second: "2-digit" }
+        : style === "time"
+          ? { ...common, hour: "2-digit", minute: "2-digit" }
+          : { ...common, year: "numeric", month: "short", day: "numeric" };
 
   const formatter = new Intl.DateTimeFormat(locale, options);
   // Some English ICU locales append the Ethiopic "ERA1" label; keep the calendar date itself.

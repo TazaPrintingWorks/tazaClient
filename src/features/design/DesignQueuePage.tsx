@@ -5,7 +5,9 @@ import { Link } from "react-router-dom";
 import { ApiError, apiClient } from "../../lib/api";
 import { useSession } from "../../auth/SessionContext";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar, usePagination } from "../../components/ui/PaginationBar";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { showSuccessToast } from "../../components/ui/ToastProvider";
 import { formatDateForUser } from "../../lib/dateFormat";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 
@@ -61,6 +63,7 @@ export function DesignQueuePage({ language }: { language: Language }) {
         body: JSON.stringify({}),
       }),
     onSuccess: async () => {
+      showSuccessToast(text("toastDesignClaimed"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["design-queue"] }),
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
@@ -90,6 +93,7 @@ export function DesignQueuePage({ language }: { language: Language }) {
   const items = statusFilter === "ALL"
     ? allItems
     : allItems.filter((item) => item.status === statusFilter);
+  const { page, setPage, totalPages, pagedItems } = usePagination(items, 10, `${statusFilter}-${viewMode}`);
 
   return (
     <div className="page-stack design-queue-page">
@@ -189,49 +193,52 @@ export function DesignQueuePage({ language }: { language: Language }) {
             })}
           </div>
         ) : (
-          <div className="design-queue-list">
-            {items.map((item) => (
-              <div className="design-queue-item content-card" key={item.id}>
-                <span className="design-queue-icon"><FileImage size={18} /></span>
-                <span className="design-queue-copy">
-                  <Link className="table-primary-link" to={`/orders/${encodeURIComponent(item.id)}`}>
-                    <strong>{item.orderNumber} · {item.client.name}</strong>
-                  </Link>
-                  <small>
-                    {item.designer?.fullName ?? text("designerNotAssigned")}
-                    {typeof item.designRevisions === "number" && item.designRevisions > 0 ? ` · ${text("designRevisions")} ${item.designRevisions}` : ""}
-                    {item.latestProof ? ` · v${item.latestProof.version} (${item.latestProof.originalName})` : ""}
-                  </small>
-                  {item.pendingApproval && (
-                    <small className={item.pendingApproval.isStalled ? "approval-warning" : "design-queue-pending"}>
-                      {item.pendingApproval.isStalled && <Clock3 size={13} />}
-                      {item.pendingApproval.isStalled ? text("approvalStalled") : text("pendingApproval")}
+          <>
+            <div className="design-queue-list">
+              {pagedItems.map((item) => (
+                <div className="design-queue-item content-card" key={item.id}>
+                  <span className="design-queue-icon"><FileImage size={18} /></span>
+                  <span className="design-queue-copy">
+                    <Link className="table-primary-link" to={`/orders/${encodeURIComponent(item.id)}`}>
+                      <strong>{item.orderNumber} · {item.client.name}</strong>
+                    </Link>
+                    <small>
+                      {item.designer?.fullName ?? text("designerNotAssigned")}
+                      {typeof item.designRevisions === "number" && item.designRevisions > 0 ? ` · ${text("designRevisions")} ${item.designRevisions}` : ""}
+                      {item.latestProof ? ` · v${item.latestProof.version} (${item.latestProof.originalName})` : ""}
                     </small>
+                    {item.pendingApproval && (
+                      <small className={item.pendingApproval.isStalled ? "approval-warning" : "design-queue-pending"}>
+                        {item.pendingApproval.isStalled && <Clock3 size={13} />}
+                        {item.pendingApproval.isStalled ? text("approvalStalled") : text("pendingApproval")}
+                      </small>
+                    )}
+                  </span>
+                  <StatusBadge label={text(queueStatusLabels[item.status] ?? "status")} />
+                  <span className="design-queue-deadline">
+                    {item.deliveryDeadline
+                      ? formatDateForUser(item.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")
+                      : "—"}
+                  </span>
+                  {item.canClaim ? (
+                    <button
+                      className="primary-button"
+                      type="button"
+                      disabled={claimMutation.isPending}
+                      onClick={() => claimMutation.mutate(item.id)}
+                    >
+                      {claimMutation.isPending ? text("claimingDesign") : text("claimDesignWork")}
+                    </button>
+                  ) : (
+                    <Link className="secondary-button" to={`/orders/${encodeURIComponent(item.id)}`}>
+                      {text("openActionLabel")} <ArrowUpRight size={15} />
+                    </Link>
                   )}
-                </span>
-                <StatusBadge label={text(queueStatusLabels[item.status] ?? "status")} />
-                <span className="design-queue-deadline">
-                  {item.deliveryDeadline
-                    ? formatDateForUser(item.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN")
-                    : "—"}
-                </span>
-                {item.canClaim ? (
-                  <button
-                    className="primary-button"
-                    type="button"
-                    disabled={claimMutation.isPending}
-                    onClick={() => claimMutation.mutate(item.id)}
-                  >
-                    {claimMutation.isPending ? text("claimingDesign") : text("claimDesignWork")}
-                  </button>
-                ) : (
-                  <Link className="secondary-button" to={`/orders/${encodeURIComponent(item.id)}`}>
-                    {text("openActionLabel")} <ArrowUpRight size={15} />
-                  </Link>
-                )}
-              </div>
-            ))}
-          </div>
+                </div>
+              ))}
+            </div>
+            <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
+          </>
         )
       ) : (
         <section className="content-card state-message">{text("noDesignQueueItems")}</section>

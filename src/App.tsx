@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router
 import { LockKeyhole } from "lucide-react";
 import { useSession } from "./auth/SessionContext";
 import { WorkspaceLayout } from "./components/layout/WorkspaceLayout";
+import { ToastViewport } from "./components/ui/ToastProvider";
 import { SignInPage } from "./features/auth/SignInPage";
 import { ClientDetailPage } from "./features/clients/ClientDetailPage";
 import { ClientsPage } from "./features/clients/ClientsPage";
@@ -28,7 +29,7 @@ import {
   NotFoundPage,
   UnavailableModulePage,
 } from "./features/pages/WorkspacePages";
-import { workspaceRoutes, type WorkspaceRoute } from "./lib/routes";
+import { canUserAccessRoute, workspaceRoutes, type WorkspaceRoute } from "./lib/routes";
 import { translate, type Language } from "./lib/translations";
 import {
   applyDisplayPreferences,
@@ -78,7 +79,7 @@ function PermissionRoute({
   children: ReactNode;
 }) {
   const { user } = useSession();
-  if (!user?.permissions.includes(route.permission)) {
+  if (!canUserAccessRoute(user, route)) {
     return (
       <div className="access-denied">
         <div className="access-icon"><LockKeyhole size={21} /></div>
@@ -185,6 +186,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<NotFoundPage language={language} />} />
       </Routes>
+      <ToastViewport language={language} />
     </div>
   );
 }

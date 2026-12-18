@@ -16,8 +16,8 @@ export function LanguageSwitch({
         aria-label={translate(language, "preferredLanguage")}
         onChange={(event) => onChange(event.target.value as Language)}
       >
-        <option value="en">English</option>
-        <option value="am">አማርኛ</option>
+        <option value="en">ENG</option>
+        <option value="am">አማ</option>
       </select>
     </label>
   );

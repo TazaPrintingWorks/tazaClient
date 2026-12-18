@@ -7,6 +7,123 @@ export interface WorkspaceRoute {
   permission: string;
 }
 
+export type SystemRole =
+  | "FIRST_MANAGER"
+  | "SECOND_MANAGER"
+  | "DESIGNER"
+  | "ACCOUNTANT"
+  | "PRINT_LEAD"
+  | "PRINT_OPERATOR"
+  | "GARMENT_LEAD"
+  | "GARMENT_OPERATOR"
+  | "SYSTEM_ADMIN";
+
+const ROLE_ROUTE_ALLOWLIST: Record<SystemRole, ReadonlySet<string> | null> = {
+  // General Manager has full operational & administrative visibility.
+  FIRST_MANAGER: null,
+  SECOND_MANAGER: new Set([
+    "/dashboard",
+    "/orders",
+    "/orders/new",
+    "/orders/:id",
+    "/clients",
+    "/clients/:id",
+    "/design-queue",
+    "/floor-tickets",
+    "/floor-tickets/:ticketId",
+    "/output-logger",
+    "/inventory",
+    "/billing",
+    "/reports",
+    "/audit-log",
+    "/users",
+    "/profile",
+    "/settings",
+    "/alerts",
+  ]),
+  ACCOUNTANT: new Set([
+    "/dashboard",
+    "/billing",
+    "/clients",
+    "/clients/:id",
+    "/orders/:id",
+    "/reports",
+    "/profile",
+    "/settings",
+    "/alerts",
+  ]),
+  DESIGNER: new Set([
+    "/dashboard",
+    "/design-queue",
+    "/orders/:id",
+    "/profile",
+    "/settings",
+    "/alerts",
+  ]),
+  PRINT_LEAD: new Set([
+    "/dashboard",
+    "/floor-tickets",
+    "/floor-tickets/:ticketId",
+    "/output-logger",
+    "/floor-inventory",
+    "/profile",
+    "/settings",
+    "/alerts",
+  ]),
+  GARMENT_LEAD: new Set([
+    "/dashboard",
+    "/floor-tickets",
+    "/floor-tickets/:ticketId",
+    "/output-logger",
+    "/floor-inventory",
+    "/profile",
+    "/settings",
+    "/alerts",
+  ]),
+  PRINT_OPERATOR: new Set([
+    "/dashboard",
+    "/floor-tickets",
+    "/floor-tickets/:ticketId",
+    "/output-logger",
+    "/profile",
+    "/settings",
+    "/alerts",
+  ]),
+  GARMENT_OPERATOR: new Set([
+    "/dashboard",
+    "/floor-tickets",
+    "/floor-tickets/:ticketId",
+    "/output-logger",
+    "/profile",
+    "/settings",
+    "/alerts",
+  ]),
+  SYSTEM_ADMIN: new Set([
+    "/dashboard",
+    "/users",
+    "/audit-log",
+    "/profile",
+    "/settings",
+    "/alerts",
+  ]),
+};
+
+export function canRoleAccessRoute(role: string | undefined, routePath: string): boolean {
+  if (!role) return false;
+  if (!(role in ROLE_ROUTE_ALLOWLIST)) return true;
+  const allowlist = ROLE_ROUTE_ALLOWLIST[role as SystemRole];
+  if (allowlist === null) return true;
+  return allowlist.has(routePath);
+}
+
+export function canUserAccessRoute(
+  user: { role?: string; permissions: string[] } | null | undefined,
+  route: WorkspaceRoute | undefined,
+): boolean {
+  if (!user || !route) return false;
+  return user.permissions.includes(route.permission) && canRoleAccessRoute(user.role, route.path);
+}
+
 export const workspaceRoutes: WorkspaceRoute[] = [
   {
     path: "/dashboard",

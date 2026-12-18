@@ -5,7 +5,9 @@ import { Bell, Check, CheckCheck, Clock3, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useSession } from "../../auth/SessionContext";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar, usePagination } from "../../components/ui/PaginationBar";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { showErrorToast, showSuccessToast } from "../../components/ui/ToastProvider";
 import {
   apiClient,
   type NotificationListResponse,
@@ -44,6 +46,11 @@ export function AlertsPage({ language }: { language: Language }) {
     return true;
   });
   const criticalCount = notifications.filter(isCriticalNotification).length;
+  const { page, setPage, totalPages, pagedItems: pagedNotifications } = usePagination(
+    filteredNotifications,
+    12,
+    filterTab,
+  );
   const reminderMutation = useMutation({
     mutationFn: () => apiClient.request<{
       data: {
@@ -55,6 +62,7 @@ export function AlertsPage({ language }: { language: Language }) {
       await refreshNotificationViews();
       const total = result.data.stalledApprovalNotificationsSent + result.data.overdueInvoiceNotificationsSent;
       setReminderNotice(`${text("remindersRunComplete")} (${total})`);
+      showSuccessToast(`${text("remindersRunComplete")} (${total})`);
     },
   });
 
@@ -70,6 +78,7 @@ export function AlertsPage({ language }: { language: Language }) {
       await apiClient.request(`/notifications/${notification.id}/read`, { method: "PATCH" });
       await refreshNotificationViews();
     } catch {
+      showErrorToast(text("loadFailed"));
       await notificationsQuery.refetch();
     }
   }
@@ -80,6 +89,7 @@ export function AlertsPage({ language }: { language: Language }) {
       await apiClient.request("/notifications/read-all", { method: "PATCH" });
       await refreshNotificationViews();
     } catch {
+      showErrorToast(text("loadFailed"));
       await notificationsQuery.refetch();
     }
   }
@@ -185,48 +195,51 @@ export function AlertsPage({ language }: { language: Language }) {
           <p>{text("notificationsWillAppear")}</p>
         </section>
       ) : (
-        <section className="content-card alerts-list" aria-label={text("notifications")}>
-          {filteredNotifications.map((notification) => {
-            const isRead = Boolean(notification.readAt);
-            const isCritical = isCriticalNotification(notification);
-            const title = language === "am" ? notification.titleAm : notification.titleEn;
-            const message = language === "am" ? notification.messageAm : notification.messageEn;
-            return (
-              <article className={`alerts-row${isRead ? " is-read" : " is-unread"}`} key={notification.id}>
-                <span className="alerts-row-marker" aria-hidden="true" />
-                <div className="alerts-row-copy">
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                    <strong>{title}</strong>
-                    {isCritical && <StatusBadge label={text("alertsCriticalTab")} tone="crimson" icon="warning" />}
+        <>
+          <section className="content-card alerts-list" aria-label={text("notifications")}>
+            {pagedNotifications.map((notification) => {
+              const isRead = Boolean(notification.readAt);
+              const isCritical = isCriticalNotification(notification);
+              const title = language === "am" ? notification.titleAm : notification.titleEn;
+              const message = language === "am" ? notification.messageAm : notification.messageEn;
+              return (
+                <article className={`alerts-row${isRead ? " is-read" : " is-unread"}`} key={notification.id}>
+                  <span className="alerts-row-marker" aria-hidden="true" />
+                  <div className="alerts-row-copy">
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <strong>{title}</strong>
+                      {isCritical && <StatusBadge label={text("alertsCriticalTab")} tone="crimson" icon="warning" />}
+                    </div>
+                    <p>{message}</p>
+                    <small><Clock3 size={12} /> {formatCreatedAt(notification.createdAt)}</small>
                   </div>
-                  <p>{message}</p>
-                  <small><Clock3 size={12} /> {formatCreatedAt(notification.createdAt)}</small>
-                </div>
-                <div className="alerts-row-actions">
-                  <Link
-                    className="alerts-open-link"
-                    to={safeNotificationLink(notification)}
-                    onClick={() => void markOneAsRead(notification)}
-                  >
-                    {text("openNotification")}
-                  </Link>
-                  {!isRead && (
-                    <button
-                      className="alerts-read-button"
-                      type="button"
-                      aria-label={text("markRead")}
-                      title={text("markRead")}
+                  <div className="alerts-row-actions">
+                    <Link
+                      className="alerts-open-link"
+                      to={safeNotificationLink(notification)}
                       onClick={() => void markOneAsRead(notification)}
                     >
-                      <Check size={15} />
-                      <span>{text("markRead")}</span>
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </section>
+                      {text("openNotification")}
+                    </Link>
+                    {!isRead && (
+                      <button
+                        className="alerts-read-button"
+                        type="button"
+                        aria-label={text("markRead")}
+                        title={text("markRead")}
+                        onClick={() => void markOneAsRead(notification)}
+                      >
+                        <Check size={15} />
+                        <span>{text("markRead")}</span>
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+          <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
+        </>
       )}
     </div>
   );

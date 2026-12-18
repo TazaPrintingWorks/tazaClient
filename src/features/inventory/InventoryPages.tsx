@@ -6,7 +6,9 @@ import { useSession } from "../../auth/SessionContext";
 import { ActionDrawer } from "../../components/ui/ActionDrawer";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar, usePagination } from "../../components/ui/PaginationBar";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { showSuccessToast } from "../../components/ui/ToastProvider";
 import {
   ApiError,
   apiClient,
@@ -91,6 +93,7 @@ function InventoryPage({ language }: { language: Language }) {
 
   const closeDrawerAndRefresh = async () => {
     setDrawerAction(null);
+    showSuccessToast(text("toastStockSaved"));
     await invalidate();
   };
 
@@ -404,6 +407,11 @@ function InventoryBalances({
       balance.location.name.toLowerCase().includes(term)
     );
   });
+  const { page, setPage, totalPages, pagedItems: pagedBalances } = usePagination(
+    filteredBalances,
+    12,
+    `${selectedScope}-${term}`,
+  );
 
   const scopeLabel = (scope: string) =>
     scope === "PRINTING"
@@ -478,7 +486,7 @@ function InventoryBalances({
                 </tr>
               </thead>
               <tbody>
-                {filteredBalances.map((balance) => (
+                {pagedBalances.map((balance) => (
                   <tr key={balance.id}>
                     <td>
                       <strong>{language === "am" && balance.item.nameAm ? `${balance.item.nameAm} (${balance.item.name})` : balance.item.name}</strong>
@@ -495,7 +503,7 @@ function InventoryBalances({
             </table>
           </div>
           <div className="mobile-summary-list">
-            {filteredBalances.map((balance) => (
+            {pagedBalances.map((balance) => (
               <article className="mobile-summary-card" key={`mobile-${balance.id}`}>
                 <div className="mobile-summary-top">
                   <div>
@@ -512,6 +520,7 @@ function InventoryBalances({
               </article>
             ))}
           </div>
+          <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
         </>
       ) : (
         <p className="dashboard-empty-inline">{text("noInventoryBalances")}</p>
@@ -750,6 +759,11 @@ function StockInForm({
           <label>{text("unitCostOptional")}<input inputMode="decimal" pattern="\\d+(\\.\\d{1,2})?" value={unitCost} onChange={(event) => setUnitCost(event.target.value)} /></label>
         )}
       </div>
+      {canViewCost && Number(quantity) > 0 && Number(unitCost) > 0 && (
+        <p className="form-note">
+          {text("estimatedReceiptTotal")}: {(Number(quantity) * Number(unitCost)).toFixed(2)} ETB
+        </p>
+      )}
       <label>{text("referenceOptional")}<input maxLength={120} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
       <label>{text("notes")}<input maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
       {error && <p className="inline-form-error" role="alert">{error}</p>}
@@ -802,6 +816,7 @@ function RequestList({
   const { user } = useSession();
   const [error, setError] = useState("");
   const [confirmApproveId, setConfirmApproveId] = useState<string | null>(null);
+  const { page, setPage, totalPages, pagedItems: pagedRequests } = usePagination(requests, 10, path);
   const mutation = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: InventoryAction }) =>
       apiClient.request(`${path}/${encodeURIComponent(id)}/decision`, {
@@ -811,6 +826,7 @@ function RequestList({
     onSuccess: async () => {
       setError("");
       setConfirmApproveId(null);
+      showSuccessToast(text("toastStockSaved"));
       await onSuccess();
     },
     onError: (reason) => {
@@ -822,39 +838,42 @@ function RequestList({
     <section className="content-card inventory-section">
       <div className="card-heading"><h3>{title}</h3><ClipboardCheck size={19} aria-hidden="true" /></div>
       {error && <p className="inline-form-error" role="alert">{error}</p>}
-      {requests.length ? (
-        <div className="inventory-request-list">
-          {requests.map((item) => (
-            <article className="inventory-request-row" key={item.id}>
-              <div>
-                <strong>{item.item.name} · {isCount ? item.countedQuantity : item.quantity} {item.item.unit}</strong>
-                <span>{item.location.name} · {isCount ? `${text("expectedStock")}: ${item.expectedQuantity}` : item.reason}</span>
-                <small>{formatDateForUser(item.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
-                {item.status !== "PENDING" && item.decisionNotes && <small>{item.decisionNotes}</small>}
-                {item.photoUrl && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => void openProtectedFile(item.photoUrl!, item.photoOriginalName ?? undefined)}
-                  >
-                    {text("viewAttachment")}
-                  </button>
-                )}
-              </div>
-              <StatusBadge
-                label={text(item.status === "PENDING" ? "pending" : item.status === "APPROVED" ? "approved" : "rejected")}
-                tone={item.status === "APPROVED" ? "emerald" : item.status === "REJECTED" ? "crimson" : "amber"}
-                icon={item.status === "APPROVED" ? "done" : item.status === "REJECTED" ? "danger" : "clock"}
-              />
-              {canDecide && item.status === "PENDING" && (
-                <div className="inventory-row-actions">
-                  <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => setConfirmApproveId(item.id)}>{text("approve")}</button>
-                  <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, decision: "reject" })}>{text("reject")}</button>
+      {pagedRequests.length ? (
+        <>
+          <div className="inventory-request-list">
+            {pagedRequests.map((item) => (
+              <article className="inventory-request-row" key={item.id}>
+                <div>
+                  <strong>{item.item.name} · {isCount ? item.countedQuantity : item.quantity} {item.item.unit}</strong>
+                  <span>{item.location.name} · {isCount ? `${text("expectedStock")}: ${item.expectedQuantity}` : item.reason}</span>
+                  <small>{formatDateForUser(item.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
+                  {item.status !== "PENDING" && item.decisionNotes && <small>{item.decisionNotes}</small>}
+                  {item.photoUrl && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => void openProtectedFile(item.photoUrl!, item.photoOriginalName ?? undefined)}
+                    >
+                      {text("viewAttachment")}
+                    </button>
+                  )}
                 </div>
-              )}
-            </article>
-          ))}
-        </div>
+                <StatusBadge
+                  label={text(item.status === "PENDING" ? "pending" : item.status === "APPROVED" ? "approved" : "rejected")}
+                  tone={item.status === "APPROVED" ? "emerald" : item.status === "REJECTED" ? "crimson" : "amber"}
+                  icon={item.status === "APPROVED" ? "done" : item.status === "REJECTED" ? "danger" : "clock"}
+                />
+                {canDecide && item.status === "PENDING" && (
+                  <div className="inventory-row-actions">
+                    <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => setConfirmApproveId(item.id)}>{text("approve")}</button>
+                    <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, decision: "reject" })}>{text("reject")}</button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+          <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
+        </>
       ) : (
         <p className="dashboard-empty-inline">{text("noInventoryRequests")}</p>
       )}
@@ -892,6 +911,7 @@ function TransferList({
 }) {
   const text = useInventoryText(language);
   const [error, setError] = useState("");
+  const { page, setPage, totalPages, pagedItems: pagedTransfers } = usePagination(transfers, 10);
   const mutation = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: InventoryTransferDecision }) =>
       apiClient.request(`/inventory/transfers/${encodeURIComponent(id)}/decision`, {
@@ -900,6 +920,7 @@ function TransferList({
       }),
     onSuccess: async () => {
       setError("");
+      showSuccessToast(text("toastStockSaved"));
       await onSuccess();
     },
     onError: (reason) => setError(getErrorMessage(reason, text("saveFailed"))),
@@ -908,34 +929,37 @@ function TransferList({
     <section className="content-card inventory-section">
       <div className="card-heading"><h3>{text("inventoryTransfers")}</h3><ArrowLeftRight size={19} aria-hidden="true" /></div>
       {error && <p className="inline-form-error" role="alert">{error}</p>}
-      {transfers.length ? (
-        <div className="inventory-request-list">
-          {transfers.map((transfer) => {
-            const canReceive = transfer.status === "IN_TRANSIT" &&
-              (canManage || transfer.toLocation.floorScope === floorScope);
-            return (
-              <article className="inventory-request-row" key={transfer.id}>
-                <div>
-                  <strong>{transfer.item.name} · {transfer.quantity} {transfer.item.unit}</strong>
-                  <span>{transfer.fromLocation.name} → {transfer.toLocation.name}</span>
-                  {transfer.notes && <small>{transfer.notes}</small>}
-                  {transfer.decisionNotes && <small>{transfer.decisionNotes}</small>}
-                </div>
-                <StatusBadge
-                  label={text(transfer.status === "IN_TRANSIT" ? "inTransit" : transfer.status === "RECEIVED" ? "received" : "rejected")}
-                  tone={transfer.status === "RECEIVED" ? "emerald" : transfer.status === "REJECTED" ? "crimson" : "amber"}
-                  icon={transfer.status === "RECEIVED" ? "done" : transfer.status === "REJECTED" ? "danger" : "clock"}
-                />
-                {canReceive && (
-                  <div className="inventory-row-actions">
-                    <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: transfer.id, decision: "receive" })}>{text("accept")}</button>
-                    <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: transfer.id, decision: "reject" })}>{text("reject")}</button>
+      {pagedTransfers.length ? (
+        <>
+          <div className="inventory-request-list">
+            {pagedTransfers.map((transfer) => {
+              const canReceive = transfer.status === "IN_TRANSIT" &&
+                (canManage || transfer.toLocation.floorScope === floorScope);
+              return (
+                <article className="inventory-request-row" key={transfer.id}>
+                  <div>
+                    <strong>{transfer.item.name} · {transfer.quantity} {transfer.item.unit}</strong>
+                    <span>{transfer.fromLocation.name} → {transfer.toLocation.name}</span>
+                    {transfer.notes && <small>{transfer.notes}</small>}
+                    {transfer.decisionNotes && <small>{transfer.decisionNotes}</small>}
                   </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
+                  <StatusBadge
+                    label={text(transfer.status === "IN_TRANSIT" ? "inTransit" : transfer.status === "RECEIVED" ? "received" : "rejected")}
+                    tone={transfer.status === "RECEIVED" ? "emerald" : transfer.status === "REJECTED" ? "crimson" : "amber"}
+                    icon={transfer.status === "RECEIVED" ? "done" : transfer.status === "REJECTED" ? "danger" : "clock"}
+                  />
+                  {canReceive && (
+                    <div className="inventory-row-actions">
+                      <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: transfer.id, decision: "receive" })}>{text("accept")}</button>
+                      <button type="button" className="secondary-button" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: transfer.id, decision: "reject" })}>{text("reject")}</button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+          <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
+        </>
       ) : (
         <p className="dashboard-empty-inline">{text("noInventoryTransfers")}</p>
       )}
@@ -965,6 +989,7 @@ function MovementList({
     enabled: Boolean(selectedItemId),
   });
   const visibleMovements = selectedItemId ? (itemMovementsQuery.data?.data ?? []) : movements;
+  const { page, setPage, totalPages, pagedItems: pagedMovements } = usePagination(visibleMovements, 12, selectedItemId);
   return (
     <section className="content-card inventory-section">
       <div className="card-heading">
@@ -987,39 +1012,42 @@ function MovementList({
       </div>
       {selectedItemId && itemMovementsQuery.isPending ? (
         <p>{text("loading")}</p>
-      ) : visibleMovements.length ? (
-        <div className="table-scroll">
-          <table className="data-table inventory-table">
-            <thead>
-              <tr>
-                <th>{text("date")}</th>
-                <th>{text("material")}</th>
-                <th>{text("location")}</th>
-                <th>{text("movement")}</th>
-                <th>{text("quantity")}</th>
-                {canViewCost && <th>{text("unitCostOptional")}</th>}
-                <th>{text("recordedBy")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleMovements.map((movement) => (
-                <tr key={movement.id}>
-                  <td>{formatDateForUser(movement.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</td>
-                  <td>{language === "am" && movement.item.nameAm ? `${movement.item.nameAm} (${movement.item.name})` : movement.item.name}</td>
-                  <td>{movement.location.name}</td>
-                  <td>
-                    {movement.type.replace(/_/g, " ")}
-                    {movement.supplier && <small className="table-subline">{movement.supplier.name}</small>}
-                    {movement.reference && <small className="table-subline">{movement.reference}</small>}
-                  </td>
-                  <td>{movement.quantity} {movement.item.unit}</td>
-                  {canViewCost && <td>{movement.unitCost ?? "—"}</td>}
-                  <td>{movement.actor.fullName}</td>
+      ) : pagedMovements.length ? (
+        <>
+          <div className="table-scroll">
+            <table className="data-table inventory-table">
+              <thead>
+                <tr>
+                  <th>{text("date")}</th>
+                  <th>{text("material")}</th>
+                  <th>{text("location")}</th>
+                  <th>{text("movement")}</th>
+                  <th>{text("quantity")}</th>
+                  {canViewCost && <th>{text("unitCostOptional")}</th>}
+                  <th>{text("recordedBy")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {pagedMovements.map((movement) => (
+                  <tr key={movement.id}>
+                    <td>{formatDateForUser(movement.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</td>
+                    <td>{language === "am" && movement.item.nameAm ? `${movement.item.nameAm} (${movement.item.name})` : movement.item.name}</td>
+                    <td>{movement.location.name}</td>
+                    <td>
+                      {movement.type.replace(/_/g, " ")}
+                      {movement.supplier && <small className="table-subline">{movement.supplier.name}</small>}
+                      {movement.reference && <small className="table-subline">{movement.reference}</small>}
+                    </td>
+                    <td>{movement.quantity} {movement.item.unit}</td>
+                    {canViewCost && <td>{movement.unitCost ?? "—"}</td>}
+                    <td>{movement.actor.fullName}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
+        </>
       ) : (
         <p className="dashboard-empty-inline">{text("noInventoryMovements")}</p>
       )}
@@ -1048,6 +1076,7 @@ function MassTicketCard({
   const refresh = async (message: string) => {
     setError("");
     setNotice(message);
+    showSuccessToast(message);
     await onSuccess();
   };
   useEffect(() => {
@@ -1232,6 +1261,7 @@ function FloorInventoryPage({ language }: { language: Language }) {
   };
   const closeDrawerAndRefresh = async () => {
     setDrawerAction(null);
+    showSuccessToast(text("toastStockSaved"));
     await invalidate();
   };
   const data = inventoryQuery.data?.data;
@@ -1370,6 +1400,7 @@ function FloorActionForm({
   }, [items, locations]);
   const isTransfer = actionPath.endsWith("/transfers");
   const isDamage = actionPath.endsWith("/damage-requests");
+  const sameLocationTransfer = isTransfer && Boolean(sourceId && destinationId && sourceId === destinationId);
   const mutation = useMutation({
     mutationFn: async () => {
       const created = await apiClient.request<{ data: { id: string } }>(actionPath, {
@@ -1421,8 +1452,9 @@ function FloorActionForm({
         </label>
       )}
       {fields.includes("notes") && <label>{text("notes")}<input maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>}
+      {sameLocationTransfer && <p className="inline-form-error" role="alert">{text("sameLocationTransferError")}</p>}
       {error && <p className="inline-form-error" role="alert">{error}</p>}
-      <button className="primary-button" type="submit" disabled={mutation.isPending || !items.length || !locations.length || (isTransfer && locations.length < 2)}>
+      <button className="primary-button" type="submit" disabled={mutation.isPending || sameLocationTransfer || !items.length || !locations.length || (isTransfer && locations.length < 2)}>
         {mutation.isPending ? text("saving") : text(labelKey)}
       </button>
     </form>

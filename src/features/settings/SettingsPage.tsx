@@ -1,5 +1,6 @@
 import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { showErrorToast, showSuccessToast } from "../../components/ui/ToastProvider";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Bell, CalendarDays, Languages, Link2, Palette, Smartphone } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -146,9 +147,12 @@ export function SettingsPage({
       await refreshUser();
       onChangeLanguage(response.data.language === "AM" ? "am" : "en");
       setMessage(text("settingsSaved"));
+      showSuccessToast(text("settingsSaved"));
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
     } catch (requestError) {
-      setError(requestError instanceof ApiError ? requestError.message : text("saveFailed"));
+      const msg = requestError instanceof ApiError ? requestError.message : text("saveFailed");
+      setError(msg);
+      showErrorToast(msg);
     } finally {
       setSaving(false);
     }
@@ -175,8 +179,11 @@ export function SettingsPage({
       await queryClient.invalidateQueries({ queryKey: ["settings", "telegram"] });
       setPreferences((current) => ({ ...current, telegramEnabled: false }));
       setMessage(text("telegramUnlinked"));
+      showSuccessToast(text("telegramUnlinked"));
     } catch (requestError) {
-      setError(requestError instanceof ApiError ? requestError.message : text("integrationFailed"));
+      const msg = requestError instanceof ApiError ? requestError.message : text("integrationFailed");
+      setError(msg);
+      showErrorToast(msg);
     } finally {
       setBusyIntegration(false);
     }
@@ -214,8 +221,11 @@ export function SettingsPage({
       setPreferences((current) => ({ ...current, pushEnabled: true }));
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
       setMessage(text("browserPushEnabled"));
+      showSuccessToast(text("browserPushEnabled"));
     } catch (requestError) {
-      setError(requestError instanceof ApiError ? requestError.message : requestError instanceof Error ? requestError.message : text("integrationFailed"));
+      const msg = requestError instanceof ApiError ? requestError.message : requestError instanceof Error ? requestError.message : text("integrationFailed");
+      setError(msg);
+      showErrorToast(msg);
     } finally {
       setBusyIntegration(false);
     }
@@ -237,8 +247,11 @@ export function SettingsPage({
       setPreferences((current) => ({ ...current, pushEnabled: false }));
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
       setMessage(text("browserPushDisabled"));
+      showSuccessToast(text("browserPushDisabled"));
     } catch (requestError) {
-      setError(requestError instanceof ApiError ? requestError.message : text("integrationFailed"));
+      const msg = requestError instanceof ApiError ? requestError.message : text("integrationFailed");
+      setError(msg);
+      showErrorToast(msg);
     } finally {
       setBusyIntegration(false);
     }

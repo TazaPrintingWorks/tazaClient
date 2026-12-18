@@ -5,6 +5,7 @@ import { useSession } from "../../auth/SessionContext";
 import { ActionDrawer } from "../../components/ui/ActionDrawer";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { showSuccessToast } from "../../components/ui/ToastProvider";
 import { ApiError, apiClient } from "../../lib/api";
 import { roleIds, type RoleId } from "../../lib/roles";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
@@ -158,7 +159,9 @@ export function UserManagementPage({ language }: { language: Language }) {
       setEditingId(null);
       setForm(emptyForm(defaultRole));
       setValidationMessage(null);
-      setSuccessMessage(text(variables.id ? "accountUpdated" : "accountCreated"));
+      const msg = text(variables.id ? "accountUpdated" : "accountCreated");
+      setSuccessMessage(msg);
+      showSuccessToast(msg);
     },
   });
 

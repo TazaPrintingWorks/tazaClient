@@ -294,8 +294,8 @@ export function DashboardPage({ language }: { language: Language }) {
                   <strong>{summary.roleData.accounting.outstandingAmount.toLocaleString(language === "am" ? "am-ET" : "en-ET", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB</strong>
                 </div>
                 <div className="ui-page-header-actions">
-                  {user?.permissions.includes("orders:read") && (
-                    <Link className="secondary-button" to="/orders">{text("orders")}</Link>
+                  {user?.permissions.includes("clients:read") && (
+                    <Link className="secondary-button" to="/clients">{text("clients")}</Link>
                   )}
                   <Link className="primary-button" to="/billing">{text("openBilling")} <ArrowUpRight size={15} /></Link>
                 </div>

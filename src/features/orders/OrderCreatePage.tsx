@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { showSuccessToast } from "../../components/ui/ToastProvider";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 
@@ -82,6 +83,22 @@ const emptyLine = (itemType: LineType = "PRINT"): OrderLineForm => ({
   specification: emptySpecification(itemType),
 });
 
+function computeLineAmounts(
+  quantity: string,
+  unitPrice: string,
+  vatEnabled: boolean,
+  whtEnabled: boolean,
+) {
+  const qty = Math.max(0, Number(quantity || 0));
+  const price = Math.max(0, Number(unitPrice || 0));
+  const subtotal = qty * price;
+  return {
+    subtotalAmount: subtotal.toFixed(2),
+    ...(vatEnabled ? { vatAmount: (subtotal * 0.15).toFixed(2) } : {}),
+    ...(whtEnabled ? { withholdingTaxAmount: (subtotal * 0.02).toFixed(2) } : {}),
+  };
+}
+
 export function OrderCreatePage({ language }: { language: Language }) {
   const navigate = useNavigate();
   const text = (key: TranslationKey) => translate(language, key);
@@ -94,6 +111,8 @@ export function OrderCreatePage({ language }: { language: Language }) {
   const [paymentTerms, setPaymentTerms] = useState<PaymentTerms>("FULL_UPFRONT");
   const [depositGate, setDepositGate] = useState<DepositGate>("BEFORE_PRODUCTION");
   const [deliveryDeadline, setDeliveryDeadline] = useState("");
+  const [autoVat15, setAutoVat15] = useState(false);
+  const [autoWht2, setAutoWht2] = useState(false);
   const [lines, setLines] = useState<OrderLineForm[]>([emptyLine()]);
 
   const clientsQuery = useQuery({
@@ -117,20 +136,32 @@ export function OrderCreatePage({ language }: { language: Language }) {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    onSuccess: ({ data }) => navigate(`/orders/${data.id}`, { replace: true }),
+    onSuccess: ({ data }) => {
+      showSuccessToast(text("toastOrderCreated"));
+      navigate(`/orders/${data.id}`, { replace: true });
+    },
   });
 
   function updateLine(index: number, patch: Partial<OrderLineForm>) {
     setLines((current) =>
-      current.map((line, lineIndex) =>
-        lineIndex === index
-          ? {
-              ...line,
-              ...patch,
-              ...(patch.itemType ? { itemType: patch.itemType } : {}),
-            }
-          : line,
-      ),
+      current.map((line, lineIndex) => {
+        if (lineIndex !== index) return line;
+        const merged = {
+          ...line,
+          ...patch,
+          ...(patch.itemType ? { itemType: patch.itemType } : {}),
+        };
+        if (
+          (patch.quantity !== undefined || patch.unitPrice !== undefined) &&
+          patch.subtotalAmount === undefined
+        ) {
+          return {
+            ...merged,
+            ...computeLineAmounts(merged.quantity, merged.unitPrice, autoVat15, autoWht2),
+          };
+        }
+        return merged;
+      }),
     );
   }
 
@@ -138,13 +169,17 @@ export function OrderCreatePage({ language }: { language: Language }) {
     setCategory(value);
     if (value !== "MULTI_ITEM") {
       const itemType = value === "GARMENT" ? "GARMENT" : "PRINT";
-      setLines((current) => current.map((line) => ({
-        ...line,
-        itemType,
-        quantity: itemType === "GARMENT" ? "0" : "1",
-        unit: itemType === "GARMENT" ? "pcs" : "",
-        specification: emptySpecification(itemType),
-      })));
+      setLines((current) => current.map((line) => {
+        const quantity = itemType === "GARMENT" ? "0" : "1";
+        return {
+          ...line,
+          itemType,
+          quantity,
+          unit: itemType === "GARMENT" ? "pcs" : "",
+          specification: emptySpecification(itemType),
+          ...computeLineAmounts(quantity, line.unitPrice, autoVat15, autoWht2),
+        };
+      }));
     }
   }
 
@@ -161,14 +196,36 @@ export function OrderCreatePage({ language }: { language: Language }) {
     setLines((current) => current.map((line, lineIndex) => {
       if (lineIndex !== index || line.specification.type !== "GARMENT") return line;
       const sizeQuantities = { ...line.specification.sizeQuantities, [size]: value };
-      const quantity = Object.values(sizeQuantities)
-        .reduce((total, count) => total + Number(count || 0), 0);
+      const quantity = String(
+        Object.values(sizeQuantities).reduce((total, count) => total + Math.max(0, Number(count || 0)), 0),
+      );
       return {
         ...line,
-        quantity: String(quantity),
+        quantity,
         specification: { type: "GARMENT", sizeQuantities },
+        ...computeLineAmounts(quantity, line.unitPrice, autoVat15, autoWht2),
       };
     }));
+  }
+
+  function toggleAutoVat(enabled: boolean) {
+    setAutoVat15(enabled);
+    setLines((current) =>
+      current.map((line) => ({
+        ...line,
+        vatAmount: enabled ? (Math.max(0, Number(line.subtotalAmount || 0)) * 0.15).toFixed(2) : "0.00",
+      })),
+    );
+  }
+
+  function toggleAutoWht(enabled: boolean) {
+    setAutoWht2(enabled);
+    setLines((current) =>
+      current.map((line) => ({
+        ...line,
+        withholdingTaxAmount: enabled ? (Math.max(0, Number(line.subtotalAmount || 0)) * 0.02).toFixed(2) : "0.00",
+      })),
+    );
   }
 
   function updatePrintSpecification(index: number, patch: Partial<PrintSpecification>) {
@@ -194,10 +251,18 @@ export function OrderCreatePage({ language }: { language: Language }) {
   const step1Valid = Boolean(clientId);
   const step2Valid = !garmentLineWithoutSizes && !hasIncompleteSpecs;
 
-  const estimatedTotal = lines.reduce(
-    (sum, line) => sum + Number(line.subtotalAmount || 0) + Number(line.vatAmount || 0) - Number(line.withholdingTaxAmount || 0),
-    0,
-  );
+  const subtotalSum = lines.reduce((sum, line) => sum + Number(line.subtotalAmount || 0), 0);
+  const vatSum = lines.reduce((sum, line) => sum + Number(line.vatAmount || 0), 0);
+  const withholdingSum = lines.reduce((sum, line) => sum + Number(line.withholdingTaxAmount || 0), 0);
+  const estimatedTotal = subtotalSum + vatSum - withholdingSum;
+  const step3Valid = estimatedTotal >= 0 && lines.every((line) => Number(line.unitPrice || 0) >= 0 && Number(line.subtotalAmount || 0) >= 0);
+  const todayAddis = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Addis_Ababa",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const deadlineInPast = Boolean(deliveryDeadline && deliveryDeadline < todayAddis);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -309,6 +374,7 @@ export function OrderCreatePage({ language }: { language: Language }) {
               <label>
                 <span>{text("dueDate")}</span>
                 <input type="date" value={deliveryDeadline} onChange={(event) => setDeliveryDeadline(event.target.value)} />
+                {deadlineInPast && <small className="form-note">{text("deadlineInPastWarning")}</small>}
               </label>
               <label className="checkbox-field" style={{ alignSelf: "end" }}>
                 <input type="checkbox" checked={sampleRequired} onChange={(event) => setSampleRequired(event.target.checked)} />
@@ -410,6 +476,12 @@ export function OrderCreatePage({ language }: { language: Language }) {
                           <input required maxLength={120} value={line.specification.substrate} onChange={(event) => updatePrintSpecification(index, { substrate: event.target.value })} />
                         </label>
                       </div>
+                      {Number(line.specification.width) > 0 && Number(line.specification.height) > 0 && (
+                        <p className="form-note">
+                          {text("printAreaLabel")}: {(Number(line.specification.width) * Number(line.specification.height)).toFixed(2)}{" "}
+                          {line.specification.dimensionUnit.toLowerCase()}²
+                        </p>
+                      )}
                     </fieldset>
                   ) : (
                     <fieldset className="specification-section">
@@ -445,7 +517,7 @@ export function OrderCreatePage({ language }: { language: Language }) {
             <div className="card-heading">
               <div>
                 <h3>{text("wizardStepPricing")}</h3>
-                <p>{text("manualTaxNote")}</p>
+                <p>{text("autoCalcSubtotalHint")}</p>
               </div>
             </div>
             <div className="form-grid" style={{ marginBottom: "16px" }}>
@@ -466,33 +538,54 @@ export function OrderCreatePage({ language }: { language: Language }) {
                 </select>
               </label>
             </div>
-            <div className="line-items-list">
-              {lines.map((line, index) => (
-                <div className="line-item-editor" key={index}>
-                  <div className="line-editor-title">
-                    <strong>{line.description || `${text("lineItems")} ${index + 1}`} · {line.quantity} {line.unit}</strong>
-                  </div>
-                  <div className="form-grid line-form-grid">
-                    <label>
-                      <span>{text("unitPrice")}</span>
-                      <input required type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => updateLine(index, { unitPrice: event.target.value })} />
-                    </label>
-                    <label>
-                      <span>{text("subtotal")}</span>
-                      <input required type="number" min="0" step="0.01" value={line.subtotalAmount} onChange={(event) => updateLine(index, { subtotalAmount: event.target.value })} />
-                    </label>
-                    <label>
-                      <span>{text("vatAmount")}</span>
-                      <input required type="number" min="0" step="0.01" value={line.vatAmount} onChange={(event) => updateLine(index, { vatAmount: event.target.value })} />
-                    </label>
-                    <label>
-                      <span>{text("withholdingAmount")}</span>
-                      <input required type="number" min="0" step="0.01" value={line.withholdingTaxAmount} onChange={(event) => updateLine(index, { withholdingTaxAmount: event.target.value })} />
-                    </label>
-                  </div>
-                </div>
-              ))}
+            <div className="tax-toggle-row">
+              <label className="checkbox-field">
+                <input type="checkbox" checked={autoVat15} onChange={(event) => toggleAutoVat(event.target.checked)} />
+                <span>{text("applyVat15")}</span>
+              </label>
+              <label className="checkbox-field">
+                <input type="checkbox" checked={autoWht2} onChange={(event) => toggleAutoWht(event.target.checked)} />
+                <span>{text("applyWht2")}</span>
+              </label>
             </div>
+            <div className="line-items-list">
+              {lines.map((line, index) => {
+                const lineNet = Number(line.subtotalAmount || 0) + Number(line.vatAmount || 0) - Number(line.withholdingTaxAmount || 0);
+                return (
+                  <div className="line-item-editor" key={index}>
+                    <div className="line-editor-title">
+                      <strong>{line.description || `${text("lineItems")} ${index + 1}`} · {line.quantity} {line.unit}</strong>
+                      <strong>{lineNet.toFixed(2)} ETB</strong>
+                    </div>
+                    <div className="form-grid line-form-grid">
+                      <label>
+                        <span>{text("unitPrice")}</span>
+                        <input required type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => updateLine(index, { unitPrice: event.target.value })} />
+                      </label>
+                      <label>
+                        <span>{text("subtotal")}</span>
+                        <input required type="number" min="0" step="0.01" value={line.subtotalAmount} onChange={(event) => updateLine(index, { subtotalAmount: event.target.value })} />
+                      </label>
+                      <label>
+                        <span>{text("vatAmount")}</span>
+                        <input required type="number" min="0" step="0.01" value={line.vatAmount} onChange={(event) => updateLine(index, { vatAmount: event.target.value })} />
+                      </label>
+                      <label>
+                        <span>{text("withholdingAmount")}</span>
+                        <input required type="number" min="0" step="0.01" value={line.withholdingTaxAmount} onChange={(event) => updateLine(index, { withholdingTaxAmount: event.target.value })} />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="quotation-totals" style={{ marginTop: "14px" }}>
+              <span>{text("subtotal")}: {subtotalSum.toFixed(2)} ETB</span>
+              <span>{text("vatAmount")}: {vatSum.toFixed(2)} ETB</span>
+              <span>{text("withholdingAmount")}: {withholdingSum.toFixed(2)} ETB</span>
+              <strong>{text("total")}: {estimatedTotal.toFixed(2)} ETB</strong>
+            </div>
+            {!step3Valid && <p className="inline-error" role="alert">{text("negativeTotalError")}</p>}
           </section>
         )}
 
@@ -507,6 +600,9 @@ export function OrderCreatePage({ language }: { language: Language }) {
               <div><dt>{text("paymentTerms")}</dt><dd>{paymentTerms.replace(/_/g, " ")}</dd></div>
               <div><dt>{text("depositGate")}</dt><dd>{depositGate.replace(/_/g, " ")}</dd></div>
               <div><dt>{text("lineItems")}</dt><dd>{lines.length}</dd></div>
+              <div><dt>{text("subtotal")}</dt><dd>{subtotalSum.toFixed(2)} ETB</dd></div>
+              <div><dt>{text("vatAmount")}</dt><dd>{vatSum.toFixed(2)} ETB</dd></div>
+              <div><dt>{text("withholdingAmount")}</dt><dd>{withholdingSum.toFixed(2)} ETB</dd></div>
               <div><dt>{text("total")}</dt><dd>{estimatedTotal.toFixed(2)} ETB</dd></div>
             </dl>
           </section>
@@ -526,13 +622,13 @@ export function OrderCreatePage({ language }: { language: Language }) {
             <button
               type="button"
               className="primary-button"
-              disabled={(step === 1 && !step1Valid) || (step === 2 && !step2Valid)}
+              disabled={(step === 1 && !step1Valid) || (step === 2 && !step2Valid) || (step === 3 && !step3Valid)}
               onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
             >
               {text("nextStepBtn")}
             </button>
           ) : (
-            <button className="primary-button" type="submit" disabled={createMutation.isPending || !step1Valid || !step2Valid}>
+            <button className="primary-button" type="submit" disabled={createMutation.isPending || !step1Valid || !step2Valid || !step3Valid}>
               {createMutation.isPending ? text("creating") : text("create")}
             </button>
           )}

@@ -6,6 +6,7 @@ import {
   ChartNoAxesCombined,
   ClipboardList,
   ClipboardPenLine,
+  Clock3,
   FileClock,
   LayoutDashboard,
   LogOut,
@@ -26,10 +27,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "../../auth/SessionContext";
 import { LanguageSwitch } from "../LanguageSwitch";
 import { ChevronDown } from "lucide-react";
-import { workspaceRoutes } from "../../lib/routes";
+import { canRoleAccessRoute, canUserAccessRoute, workspaceRoutes } from "../../lib/routes";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 import { apiClient, type NotificationListResponse, type UserNotification } from "../../lib/api";
 import { formatDateForUser } from "../../lib/dateFormat";
+import { playActionAlertSound, speakActionAlert, stopActionAlertSpeech } from "../../lib/alertAudio";
+import { ActionAlertOverlay } from "../ui/ActionAlertOverlay";
 
 type IconType = typeof LayoutDashboard;
 
@@ -57,10 +60,10 @@ const desktopGroups: Array<{
 }> = [
   { label: "workspaceGroup", routes: ["/dashboard"] },
   { label: "ordersGroup", routes: ["/orders", "/clients"] },
-  { label: "productionGroup", routes: ["/design-queue", "/floor-tickets", "/output-logger"] },
+  { label: "productionGroup", routes: ["/design-queue", "/floor-tickets", "/output-logger", "/floor-inventory"] },
   {
     label: "managementGroup",
-    routes: ["/users", "/inventory", "/billing", "/reports"],
+    routes: ["/users", "/inventory", "/billing", "/reports", "/audit-log"],
   },
 ];
 
@@ -85,12 +88,12 @@ export function WorkspaceLayout({
   language: Language;
   onChangeLanguage: (language: Language) => void;
 }) {
-  const { user, signOut, refreshUser } = useSession();
+  const { user, signOut } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [quickSearch, setQuickSearch] = useState("");
-  const [togglingCalendar, setTogglingCalendar] = useState(false);
+  const [now, setNow] = useState(() => new Date());
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.localStorage.getItem("taza-sidebar-collapsed") === "true",
   );
@@ -100,6 +103,10 @@ export function WorkspaceLayout({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [realtimeAlerts, setRealtimeAlerts] = useState<UserNotification[]>([]);
+  const [pausedOnPath, setPausedOnPath] = useState<string | null>(null);
+  const [markingAllModalRead, setMarkingAllModalRead] = useState(false);
+  const spokenAlertIdsRef = useRef<Set<string>>(new Set());
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const text = (key: TranslationKey) => translate(language, key);
@@ -156,10 +163,24 @@ export function WorkspaceLayout({
               { data: { unreadCount: Math.max(0, Number(eventData.unreadCount ?? 0)) } },
             );
           }
-          if (eventName === "notification.created" || eventName === "notification.read") {
+          if (eventName === "notification.created") {
+            const incoming = payload as UserNotification | null;
+            if (incoming && incoming.id && !incoming.readAt) {
+              setRealtimeAlerts((prev) => [
+                incoming,
+                ...prev.filter((item) => item.id !== incoming.id),
+              ]);
+              setPausedOnPath(null);
+            }
             void queryClient.invalidateQueries({ queryKey: ["notifications", user.id, "list"] });
             void queryClient.invalidateQueries({ queryKey: ["notifications", user.id, "alerts"] });
             void queryClient.invalidateQueries({ queryKey: ["dashboard", user.id] });
+            void queryClient.invalidateQueries({ queryKey: ["orders"] });
+            void queryClient.invalidateQueries({ queryKey: ["production"] });
+          }
+          if (eventName === "notification.read") {
+            void queryClient.invalidateQueries({ queryKey: ["notifications", user.id, "list"] });
+            void queryClient.invalidateQueries({ queryKey: ["notifications", user.id, "alerts"] });
           }
         }, activeController.signal);
       } catch (error) {
@@ -181,6 +202,11 @@ export function WorkspaceLayout({
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
   }, [notificationsEnabled, queryClient, user?.id]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const goOnline = () => setIsOffline(false);
@@ -283,32 +309,86 @@ export function WorkspaceLayout({
     setQuickSearch("");
   }
 
-  async function toggleCalendarMode() {
-    if (!user || togglingCalendar || !user.permissions.includes("settings:update")) return;
-    const nextMode = user.preferences.calendarMode === "ETHIOPIAN" ? "GREGORIAN" : "ETHIOPIAN";
-    setTogglingCalendar(true);
-    try {
-      await apiClient.request("/settings/preferences", {
-        method: "PATCH",
-        body: JSON.stringify({ calendarMode: nextMode }),
-      });
-      await refreshUser();
-      await queryClient.invalidateQueries({ queryKey: ["settings", "preferences"] });
-    } catch {
-      // Retain existing calendar preference on failure.
-    } finally {
-      setTogglingCalendar(false);
-    }
-  }
-
   function notificationLink(notification: UserNotification): string {
     const link = notification.link ?? "/alerts";
     return link.startsWith("/") && !link.startsWith("//") ? link : "/alerts";
   }
 
+  const unreadNotificationsMap = new Map<string, UserNotification>();
+  for (const item of realtimeAlerts) {
+    if (!item.readAt) unreadNotificationsMap.set(item.id, item);
+  }
+  for (const item of notifications) {
+    if (!item.readAt) {
+      unreadNotificationsMap.set(item.id, item);
+    } else {
+      unreadNotificationsMap.delete(item.id);
+    }
+  }
+  const unreadModalAlerts = Array.from(unreadNotificationsMap.values());
+  const isModalPausedOnCurrentPage = Boolean(pausedOnPath && location.pathname === pausedOnPath);
+  const visibleModalAlerts = isModalPausedOnCurrentPage ? [] : unreadModalAlerts;
+
+  // Re-open the modal automatically whenever the user navigates away from the opened destination page.
+  useEffect(() => {
+    if (pausedOnPath && location.pathname !== pausedOnPath) {
+      setPausedOnPath(null);
+    }
+  }, [location.pathname, pausedOnPath]);
+
+  // After a decision/action completes on the opened destination page, re-display the modal if unread alerts remain.
+  useEffect(() => {
+    const unsubscribe = queryClient.getMutationCache().subscribe((event) => {
+      if (event.type !== "updated" || event.mutation.state.status !== "success") return;
+      if (pausedOnPath && location.pathname === pausedOnPath) {
+        setPausedOnPath(null);
+      }
+    });
+    return () => unsubscribe();
+  }, [location.pathname, pausedOnPath, queryClient]);
+
+  const newestVisibleAlert = visibleModalAlerts[0] ?? null;
+  useEffect(() => {
+    if (!newestVisibleAlert) return;
+    if (spokenAlertIdsRef.current.has(newestVisibleAlert.id)) return;
+    spokenAlertIdsRef.current.add(newestVisibleAlert.id);
+    const title = language === "am" ? newestVisibleAlert.titleAm : newestVisibleAlert.titleEn;
+    const message = language === "am" ? newestVisibleAlert.messageAm : newestVisibleAlert.messageEn;
+    playActionAlertSound();
+    speakActionAlert(`${title}. ${message}`, language);
+    return () => {
+      stopActionAlertSpeech();
+    };
+  }, [newestVisibleAlert, language]);
+
+  function replayAlertAudio(alert: UserNotification) {
+    const title = language === "am" ? alert.titleAm : alert.titleEn;
+    const message = language === "am" ? alert.messageAm : alert.messageEn;
+    playActionAlertSound();
+    speakActionAlert(`${title}. ${message}`, language);
+  }
+
+  function handleOpenModalAlert(alert: UserNotification, targetPath: string) {
+    setRealtimeAlerts((prev) => prev.filter((item) => item.id !== alert.id));
+    setPausedOnPath(targetPath);
+    navigate(targetPath);
+    void markNotificationRead(alert);
+  }
+
+  async function handleMarkAllModalRead() {
+    setMarkingAllModalRead(true);
+    try {
+      setRealtimeAlerts([]);
+      setPausedOnPath(null);
+      await markAllNotificationsRead();
+    } finally {
+      setMarkingAllModalRead(false);
+    }
+  }
+
   function navLink(path: string, title: TranslationKey) {
     const routeMetadata = workspaceRoutes.find((item) => item.path === path);
-    if (!routeMetadata || !user?.permissions.includes(routeMetadata.permission)) return null;
+    if (!canUserAccessRoute(user, routeMetadata)) return null;
     const Icon = iconByPath[path] ?? UserRound;
     return (
       <NavLink
@@ -410,7 +490,7 @@ export function WorkspaceLayout({
             </div>
           </div>
           <div className="topbar-actions">
-            {!isFloorUser && user?.permissions.includes("orders:read") && (
+            {canRoleAccessRoute(user?.role, "/orders") && user?.permissions.includes("orders:read") && (
               <form className="topbar-quick-search" onSubmit={submitQuickSearch} role="search">
                 <Search size={15} aria-hidden="true" />
                 <input
@@ -421,19 +501,21 @@ export function WorkspaceLayout({
                 />
               </form>
             )}
-            {user?.permissions.includes("settings:update") && (
-              <button
-                type="button"
-                className="secondary-button topbar-calendar-toggle"
-                aria-label={text("calendarToggleLabel")}
-                title={text("calendarToggleLabel")}
-                disabled={togglingCalendar}
-                onClick={() => void toggleCalendarMode()}
-              >
-                <Calendar size={15} aria-hidden="true" />
-                <span>{user.preferences.calendarMode === "ETHIOPIAN" ? "EC" : "GC"}</span>
-              </button>
-            )}
+            <div
+              className="topbar-clock"
+              aria-live="off"
+              title={formatDateForUser(now, language, user?.preferences.calendarMode ?? "GREGORIAN", "fullDate")}
+            >
+              <Calendar size={14} aria-hidden="true" />
+              <span className="topbar-clock-date">
+                {formatDateForUser(now, language, user?.preferences.calendarMode ?? "GREGORIAN", "date")}
+              </span>
+              <span className="topbar-clock-sep" aria-hidden="true">·</span>
+              <Clock3 size={14} aria-hidden="true" />
+              <time className="topbar-clock-time" dateTime={now.toISOString()}>
+                {formatDateForUser(now, language, user?.preferences.calendarMode ?? "GREGORIAN", "digitalTime")}
+              </time>
+            </div>
             <div className="topbar-notifications" ref={notificationsRef}>
               <button
                 className="notification-button"
@@ -519,7 +601,7 @@ export function WorkspaceLayout({
             <LanguageSwitch language={language} onChange={onChangeLanguage} />
             <div className="topbar-profile-menu" ref={profileMenuRef}>
               <button className="topbar-profile" type="button" title={text("accountMenu")} aria-label={text("accountMenu")} aria-expanded={profileMenuOpen} aria-haspopup="menu" onClick={() => setProfileMenuOpen((open) => !open)}>
-                <span className="avatar avatar-small">{user?.avatarData ? <img src={user.avatarData} alt="" /> : <UserRound size={17} aria-hidden="true" />}</span>
+                <span className="avatar avatar-small">{user?.avatarData ? <img src={user.avatarData} alt="" /> : <UserRound size={19} aria-hidden="true" />}</span>
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
               {profileMenuOpen && (
@@ -527,7 +609,7 @@ export function WorkspaceLayout({
                   {user?.permissions.includes("profile:read") && <Link role="menuitem" to="/profile"><UserRound size={16}/>{text("myProfile")}</Link>}
                   {user?.permissions.includes("settings:read") && <Link role="menuitem" to="/settings"><Settings size={16}/>{text("settings")}</Link>}
                   {user?.permissions.includes("notifications:read") && <Link role="menuitem" to="/alerts"><Bell size={16}/>{text("notifications")}</Link>}
-                  {user?.permissions.includes("audit:read") && <Link role="menuitem" to="/audit-log"><FileClock size={16}/>{text("auditLog")}</Link>}
+                  {canUserAccessRoute(user, workspaceRoutes.find((r) => r.path === "/audit-log")) && <Link role="menuitem" to="/audit-log"><FileClock size={16}/>{text("auditLog")}</Link>}
                   <button role="menuitem" type="button" onClick={() => void handleSignOut()}><LogOut size={16}/>{text("logout")}</button>
                 </div>
               )}
@@ -541,6 +623,15 @@ export function WorkspaceLayout({
               <span>{text("offlineNotice")}</span>
             </div>
           )}
+          <ActionAlertOverlay
+            alerts={visibleModalAlerts}
+            language={language}
+            calendarMode={user?.preferences.calendarMode ?? "GREGORIAN"}
+            markingAllRead={markingAllModalRead}
+            onOpenAlert={handleOpenModalAlert}
+            onMarkAllRead={() => void handleMarkAllModalRead()}
+            onReplayAudio={replayAlertAudio}
+          />
           <Outlet />
         </main>
       </div>
@@ -557,9 +648,8 @@ export function WorkspaceLayout({
       {isFloorUser && (
         <nav className="floor-bottom-nav" aria-label={text("openNavigation")}>
           {floorNavigation.map((item) => {
-            if (!user?.permissions.includes(
-              workspaceRoutes.find((routeItem) => routeItem.path === item.path)?.permission ?? "",
-            )) return null;
+            const routeMeta = workspaceRoutes.find((routeItem) => routeItem.path === item.path);
+            if (!canUserAccessRoute(user, routeMeta)) return null;
             const Icon = iconByPath[item.path];
             return (
               <NavLink

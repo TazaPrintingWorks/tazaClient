@@ -5,7 +5,9 @@ import { ArrowUpRight, Pencil } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
 import { ActionDrawer } from "../../components/ui/ActionDrawer";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar, usePagination } from "../../components/ui/PaginationBar";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { showSuccessToast } from "../../components/ui/ToastProvider";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 import { formatDateForUser } from "../../lib/dateFormat";
@@ -141,8 +143,12 @@ export function ClientDetailPage({ language }: { language: Language }) {
       ]);
       setEditOpen(false);
       setEditForm(null);
+      showSuccessToast(text("toastClientSaved"));
     },
   });
+
+  const orderPagination = usePagination(clientQuery.data?.data.orders ?? [], 10, id);
+  const statementPagination = usePagination(statementQuery.data?.data.invoices ?? [], 10, id);
 
   const errorMessage = clientQuery.error instanceof ApiError
     ? clientQuery.error.message
@@ -341,7 +347,7 @@ export function ClientDetailPage({ language }: { language: Language }) {
                 <table className="data-table">
                   <thead><tr><th>{text("orderNumber")}</th><th>{text("category")}</th><th>{text("status")}</th><th>{text("deadline")}</th><th /></tr></thead>
                   <tbody>
-                    {client.orders.map((order) => (
+                    {orderPagination.pagedItems.map((order) => (
                       <tr key={order.id}>
                         <td><Link className="table-primary-link" to={`/orders/${order.id}`}>{order.orderNumber}</Link></td>
                         <td>{order.category.replace(/_/g, " ")}</td>
@@ -354,7 +360,7 @@ export function ClientDetailPage({ language }: { language: Language }) {
                 </table>
               </div>
               <div className="mobile-summary-list">
-                {client.orders.map((order) => (
+                {orderPagination.pagedItems.map((order) => (
                   <Link className="mobile-summary-card" key={`mobile-order-${order.id}`} to={`/orders/${order.id}`}>
                     <div className="mobile-summary-top">
                       <strong>{order.orderNumber}</strong>
@@ -367,6 +373,12 @@ export function ClientDetailPage({ language }: { language: Language }) {
                   </Link>
                 ))}
               </div>
+              <PaginationBar
+                language={language}
+                page={orderPagination.page}
+                totalPages={orderPagination.totalPages}
+                onPageChange={orderPagination.setPage}
+              />
             </>
           ) : <p className="state-message">{text("noClientOrders")}</p>}
         </section>
@@ -414,32 +426,40 @@ export function ClientDetailPage({ language }: { language: Language }) {
                 </div>
               </div>
               {statementQuery.data.data.invoices.length ? (
-                <div className="table-scroll">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>{text("invoiceNumber")}</th>
-                        <th>{text("orderNumber")}</th>
-                        <th>{text("invoiceKind")}</th>
-                        <th>{text("total")}</th>
-                        <th>{text("totalSettled")}</th>
-                        <th>{text("balanceDue")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {statementQuery.data.data.invoices.map((invoice) => (
-                        <tr key={invoice.id}>
-                          <td>{invoice.invoiceNumber}</td>
-                          <td><Link className="table-primary-link" to={`/orders/${invoice.orderId}`}>{invoice.orderNumber}</Link></td>
-                          <td>{invoice.kind}</td>
-                          <td>{invoice.amount} ETB</td>
-                          <td>{invoice.settledAmount} ETB</td>
-                          <td>{invoice.balanceDue} ETB</td>
+                <>
+                  <div className="table-scroll">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>{text("invoiceNumber")}</th>
+                          <th>{text("orderNumber")}</th>
+                          <th>{text("invoiceKind")}</th>
+                          <th>{text("total")}</th>
+                          <th>{text("totalSettled")}</th>
+                          <th>{text("balanceDue")}</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {statementPagination.pagedItems.map((invoice) => (
+                          <tr key={invoice.id}>
+                            <td>{invoice.invoiceNumber}</td>
+                            <td><Link className="table-primary-link" to={`/orders/${invoice.orderId}`}>{invoice.orderNumber}</Link></td>
+                            <td>{invoice.kind}</td>
+                            <td>{invoice.amount} ETB</td>
+                            <td>{invoice.settledAmount} ETB</td>
+                            <td>{invoice.balanceDue} ETB</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <PaginationBar
+                    language={language}
+                    page={statementPagination.page}
+                    totalPages={statementPagination.totalPages}
+                    onPageChange={statementPagination.setPage}
+                  />
+                </>
               ) : (
                 <p className="state-message">{text("noStatementEntries")}</p>
               )}

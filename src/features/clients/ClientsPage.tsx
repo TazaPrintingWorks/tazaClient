@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Plus, Search, Upload, UserRound } from "luci
 import { useSession } from "../../auth/SessionContext";
 import { ActionDrawer } from "../../components/ui/ActionDrawer";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { showSuccessToast } from "../../components/ui/ToastProvider";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 
@@ -118,6 +119,7 @@ export function ClientsPage({ language }: { language: Language }) {
       setCreditLimit("0.00");
       setPage(1);
       setFormOpen(false);
+      showSuccessToast(text("toastClientSaved"));
     },
   });
 
@@ -152,6 +154,7 @@ export function ClientsPage({ language }: { language: Language }) {
       setCsvText("");
       setImportNotice(`${text("importSuccess")}: ${result.data.importedCount}`);
       setPage(1);
+      showSuccessToast(`${text("importSuccess")}: ${result.data.importedCount}`);
     },
   });
 

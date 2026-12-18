@@ -20,6 +20,7 @@ import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { NextActionCard } from "../../components/ui/NextActionCard";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { showSuccessToast } from "../../components/ui/ToastProvider";
 import { ApiError, apiClient, type AssignableDesigner, type OrderWorkflowAction, type OrderWorkflowSnapshot } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 import { formatDateForUser } from "../../lib/dateFormat";
@@ -598,6 +599,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
       setClientMaterialQty("");
       setClientMaterialUnit("");
       setClientMaterialNotes("");
+      showSuccessToast(text("toastStockSaved"));
       await queryClient.invalidateQueries({ queryKey: ["order-client-materials", id] });
     },
   });
@@ -613,6 +615,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
       }),
     }),
     onSuccess: async () => {
+      showSuccessToast(text("toastWorkflowUpdated"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order", id] }),
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
@@ -620,6 +623,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
       ]);
       setEditDraftOpen(false);
       setDraftMessage(text("draftUpdated"));
+      showSuccessToast(text("draftUpdated"));
     },
   });
   const canLinkDepartmentOrders = order?.category === "PRINTING" || order?.category === "GARMENT";
@@ -637,6 +641,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
       { method: "POST", body: JSON.stringify({ linkedOrderId }) },
     ),
     onSuccess: async () => {
+      showSuccessToast(text("toastWorkflowUpdated"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order", id] }),
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
@@ -665,6 +670,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
       );
     },
     onSuccess: async () => {
+      showSuccessToast(text("toastWorkflowUpdated"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order", id] }),
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
@@ -709,6 +715,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
       );
     },
     onSuccess: async (_result, variables) => {
+      showSuccessToast(text("toastWorkflowUpdated"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order", id] }),
         queryClient.invalidateQueries({ queryKey: ["design-queue"] }),
@@ -846,8 +853,8 @@ export function OrderDetailPage({ language }: { language: Language }) {
   return (
     <div className="page-stack order-detail-page">
       <PageHeader
-        backTo="/orders"
-        backLabel={text("backToOrders")}
+        backTo={user?.role === "DESIGNER" ? "/design-queue" : user?.role === "ACCOUNTANT" ? "/billing" : "/orders"}
+        backLabel={user?.role === "DESIGNER" ? text("designQueue") : user?.role === "ACCOUNTANT" ? text("billing") : text("backToOrders")}
         title={`${order.orderNumber}${order.title ? ` — ${order.title}` : ""}`}
         subtitle={`${order.client.name} · ${text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}`}
         secondaryActions={(
@@ -1568,7 +1575,18 @@ export function OrderDetailPage({ language }: { language: Language }) {
               </span>
               <textarea value={actionNotes} onChange={(event) => setActionNotes(event.target.value)} rows={3} maxLength={1000} required={selectedActionOption.requiresNotes || Boolean(needsDecisionFeedback)} placeholder={text("actionNotesPlaceholder")} />
             </label>
-            {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
+            {mutationError && (
+              actionMutation.error instanceof ApiError && actionMutation.error.code === "ACTIVE_JOB_IN_PROGRESS" ? (
+                <BlockerNotice
+                  reason={mutationError}
+                  action={user?.role === "DESIGNER" ? (
+                    <Link className="secondary-button" to="/design-queue">{text("openActiveJobBtn")}</Link>
+                  ) : undefined}
+                />
+              ) : (
+                <p className="form-error" role="alert">{mutationError}</p>
+              )
+            )}
             <div className="form-actions">
               <button className="secondary-button" type="button" onClick={() => setSelectedAction(null)} disabled={actionMutation.isPending}>{text("cancel")}</button>
               <button className={selectedAction === "cancel" ? "secondary-button workflow-danger-button" : "primary-button"} type="submit" disabled={actionMutation.isPending || !isNotesValid || !isDesignerActionValid || !isChannelValid || !isDecisionValid || (selectedAction === "assign_designer" && designersQuery.isPending)}>
@@ -1595,7 +1613,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
       <ActionDrawer
         open={editDraftOpen && order.status === "PENDING_REVIEW" && canCreateOrders && canReadQuotation}
         title={text("editDraft")}
-        subtitle={text("manualTaxNote")}
+        subtitle={text("autoCalcSubtotalHint")}
         closeLabel={text("closeDialogLabel")}
         onClose={() => setEditDraftOpen(false)}
       >
@@ -1622,40 +1640,128 @@ export function OrderDetailPage({ language }: { language: Language }) {
               <input type="date" value={draftDeadline} onChange={(event) => setDraftDeadline(event.target.value)} />
             </label>
           </div>
-          {draftLines.map((line, index) => (
-            <div className="line-item-editor" key={index}>
-              <div className="form-grid line-form-grid">
-                <label className="line-description">
-                  <span>{text("description")}</span>
-                  <input required maxLength={500} value={line.description} onChange={(event) => setDraftLines((current) => current.map((entry, idx) => idx === index ? { ...entry, description: event.target.value } : entry))} />
-                </label>
-                <label>
-                  <span>{text("quantity")}</span>
-                  <input required type="number" min={line.itemType === "GARMENT" ? "1" : "0.001"} step={line.itemType === "GARMENT" ? "1" : "0.001"} readOnly={line.itemType === "GARMENT"} value={line.quantity} onChange={(event) => setDraftLines((current) => current.map((entry, idx) => idx === index ? { ...entry, quantity: event.target.value } : entry))} />
-                </label>
-                <label>
-                  <span>{text("unit")}</span>
-                  <input required maxLength={24} readOnly={line.itemType === "GARMENT"} value={line.unit} onChange={(event) => setDraftLines((current) => current.map((entry, idx) => idx === index ? { ...entry, unit: event.target.value } : entry))} />
-                </label>
-                <label>
-                  <span>{text("unitPrice")}</span>
-                  <input required type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => setDraftLines((current) => current.map((entry, idx) => idx === index ? { ...entry, unitPrice: event.target.value } : entry))} />
-                </label>
-                <label>
-                  <span>{text("subtotal")}</span>
-                  <input required type="number" min="0" step="0.01" value={line.subtotalAmount} onChange={(event) => setDraftLines((current) => current.map((entry, idx) => idx === index ? { ...entry, subtotalAmount: event.target.value } : entry))} />
-                </label>
-                <label>
-                  <span>{text("vatAmount")}</span>
-                  <input required type="number" min="0" step="0.01" value={line.vatAmount} onChange={(event) => setDraftLines((current) => current.map((entry, idx) => idx === index ? { ...entry, vatAmount: event.target.value } : entry))} />
-                </label>
-                <label>
-                  <span>{text("withholdingAmount")}</span>
-                  <input required type="number" min="0" step="0.01" value={line.withholdingTaxAmount} onChange={(event) => setDraftLines((current) => current.map((entry, idx) => idx === index ? { ...entry, withholdingTaxAmount: event.target.value } : entry))} />
-                </label>
+          {draftLines.map((line, index) => {
+            const updateDraftLine = (patch: Partial<DraftLineEdit>) => {
+              setDraftLines((current) => current.map((entry, idx) => {
+                if (idx !== index) return entry;
+                const merged = { ...entry, ...patch };
+                if (
+                  (patch.quantity !== undefined || patch.unitPrice !== undefined) &&
+                  patch.subtotalAmount === undefined
+                ) {
+                  const subtotal = Math.max(0, Number(merged.quantity || 0)) * Math.max(0, Number(merged.unitPrice || 0));
+                  return { ...merged, subtotalAmount: subtotal.toFixed(2) };
+                }
+                return merged;
+              }));
+            };
+            const updateDraftGarmentSize = (size: GarmentSize, value: string) => {
+              setDraftLines((current) => current.map((entry, idx) => {
+                if (idx !== index || entry.specification.type !== "GARMENT") return entry;
+                const sizeQuantities = { ...entry.specification.sizeQuantities, [size]: value };
+                const qty = String(
+                  garmentSizes.reduce((total, s) => total + Math.max(0, Number(sizeQuantities[s] || 0)), 0),
+                );
+                const subtotal = Number(qty) * Math.max(0, Number(entry.unitPrice || 0));
+                return {
+                  ...entry,
+                  quantity: qty,
+                  subtotalAmount: subtotal.toFixed(2),
+                  specification: { type: "GARMENT", sizeQuantities },
+                };
+              }));
+            };
+            return (
+              <div className="line-item-editor" key={index}>
+                <div className="form-grid line-form-grid">
+                  <label className="line-description">
+                    <span>{text("description")}</span>
+                    <input required maxLength={500} value={line.description} onChange={(event) => updateDraftLine({ description: event.target.value })} />
+                  </label>
+                  <label>
+                    <span>{text("quantity")}</span>
+                    <input required type="number" min={line.itemType === "GARMENT" ? "1" : "0.001"} step={line.itemType === "GARMENT" ? "1" : "0.001"} readOnly={line.itemType === "GARMENT"} value={line.quantity} onChange={(event) => updateDraftLine({ quantity: event.target.value })} />
+                  </label>
+                  <label>
+                    <span>{text("unit")}</span>
+                    <input required maxLength={24} readOnly={line.itemType === "GARMENT"} value={line.unit} onChange={(event) => updateDraftLine({ unit: event.target.value })} />
+                  </label>
+                  <label>
+                    <span>{text("unitPrice")}</span>
+                    <input required type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => updateDraftLine({ unitPrice: event.target.value })} />
+                  </label>
+                  <label>
+                    <span>{text("subtotal")}</span>
+                    <input required type="number" min="0" step="0.01" value={line.subtotalAmount} onChange={(event) => updateDraftLine({ subtotalAmount: event.target.value })} />
+                  </label>
+                  <label>
+                    <span>{text("vatAmount")}</span>
+                    <input required type="number" min="0" step="0.01" value={line.vatAmount} onChange={(event) => updateDraftLine({ vatAmount: event.target.value })} />
+                  </label>
+                  <label>
+                    <span>{text("withholdingAmount")}</span>
+                    <input required type="number" min="0" step="0.01" value={line.withholdingTaxAmount} onChange={(event) => updateDraftLine({ withholdingTaxAmount: event.target.value })} />
+                  </label>
+                </div>
+                {line.specification.type === "GARMENT" && (
+                  <div className="garment-size-grid" style={{ marginTop: "10px" }}>
+                    {garmentSizes.map((size) => (
+                      <label key={size}>
+                        <span>{text(garmentSizeLabels[size])}</span>
+                        <input
+                          required
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={line.specification.type === "GARMENT" ? line.specification.sizeQuantities[size] : "0"}
+                          onChange={(event) => updateDraftGarmentSize(size, event.target.value)}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <div className="tax-toggle-row" style={{ marginTop: "10px" }}>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      const sub = Math.max(0, Number(line.subtotalAmount || 0));
+                      updateDraftLine({ vatAmount: (sub * 0.15).toFixed(2) });
+                    }}
+                  >
+                    15% VAT
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      const sub = Math.max(0, Number(line.subtotalAmount || 0));
+                      updateDraftLine({ withholdingTaxAmount: (sub * 0.02).toFixed(2) });
+                    }}
+                  >
+                    2% WHT
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
+          {(() => {
+            const draftSub = draftLines.reduce((s, l) => s + Number(l.subtotalAmount || 0), 0);
+            const draftVat = draftLines.reduce((s, l) => s + Number(l.vatAmount || 0), 0);
+            const draftWht = draftLines.reduce((s, l) => s + Number(l.withholdingTaxAmount || 0), 0);
+            const draftTotal = draftSub + draftVat - draftWht;
+            return (
+              <>
+                <div className="quotation-totals">
+                  <span>{text("subtotal")}: {draftSub.toFixed(2)} ETB</span>
+                  <span>{text("vatAmount")}: {draftVat.toFixed(2)} ETB</span>
+                  <span>{text("withholdingAmount")}: {draftWht.toFixed(2)} ETB</span>
+                  <strong>{text("total")}: {draftTotal.toFixed(2)} ETB</strong>
+                </div>
+                {draftTotal < 0 && <p className="inline-error" role="alert">{text("negativeTotalError")}</p>}
+              </>
+            );
+          })()}
           {updateDraftMutation.error && (
             <p className="inline-error" role="alert">
               {updateDraftMutation.error instanceof ApiError ? updateDraftMutation.error.message : text("saveFailed")}
@@ -1663,7 +1769,15 @@ export function OrderDetailPage({ language }: { language: Language }) {
           )}
           <div className="form-actions">
             <button className="secondary-button" type="button" onClick={() => setEditDraftOpen(false)}>{text("cancel")}</button>
-            <button className="primary-button" type="submit" disabled={updateDraftMutation.isPending}>
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={
+                updateDraftMutation.isPending ||
+                draftLines.some((l) => Number(l.quantity || 0) <= 0) ||
+                draftLines.reduce((s, l) => s + Number(l.subtotalAmount || 0) + Number(l.vatAmount || 0) - Number(l.withholdingTaxAmount || 0), 0) < 0
+              }
+            >
               {updateDraftMutation.isPending ? text("saving") : text("saveDraftChanges")}
             </button>
           </div>
