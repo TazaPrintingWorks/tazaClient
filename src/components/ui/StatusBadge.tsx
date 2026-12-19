@@ -34,6 +34,7 @@ function defaultToneForStatus(raw: string): { tone: BadgeTone; icon: StatusBadge
     value === "MASS_PRODUCTION" ||
     value === "SAMPLE_PRODUCTION" ||
     value === "DESIGN_IN_PROGRESS" ||
+    value === "DESIGN_SUBMITTED" ||
     value === "READY_FOR_DELIVERY"
   ) {
     return { tone: "slate", icon: "play" };

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FilePlus2, Printer, RotateCcw, Send, ShieldCheck } from "lucide-react";
+import { Check, CheckCircle2, FilePlus2, Landmark, Lock, LockOpen, Printer, RotateCcw, Send, ShieldCheck } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
 import { ActionDrawer } from "../../components/ui/ActionDrawer";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
@@ -85,6 +85,11 @@ type BillingOrder = {
   depositGate: string;
   paymentStatus: string;
   totalAmount: string;
+  financeReceivedAt?: string | null;
+  financeReceivedByName?: string | null;
+  paymentHold?: boolean;
+  paymentHoldReason?: string | null;
+  paymentHoldAt?: string | null;
   lines: BillingLine[];
   creditAuthorizations: Array<{
     id: string;
@@ -97,9 +102,25 @@ type BillingOrder = {
   deliveries: Delivery[];
 };
 
+type BankAccountItem = {
+  id: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  isActive: boolean;
+};
+
+type StaffMemberItem = {
+  id: string;
+  fullName: string;
+  role: string;
+};
+
 type BillingOverview = {
   orders: BillingOrder[];
   invoices: Invoice[];
+  bankAccounts?: BankAccountItem[];
+  staffMembers?: StaffMemberItem[];
   recentDeliveries: Array<{
     id: string;
     orderNumber: string;
@@ -165,7 +186,13 @@ export function BillingPage({ language }: { language: Language }) {
   const canManage = user?.permissions.includes("billing:manage") ?? false;
   const isManager = user?.role === "FIRST_MANAGER" || user?.role === "SECOND_MANAGER";
   const canAuthorizeCredit = user?.permissions.includes("billing:credit:approve") ?? false;
-  const [activeTab, setActiveTab] = useState<"invoices" | "payments" | "cheques" | "deliveries" | "credit" | "cancelled">("invoices");
+  const [activeTab, setActiveTab] = useState<"awaiting" | "invoices" | "payments" | "cheques" | "deliveries" | "credit" | "banks" | "cancelled">("invoices");
+  const [holdTarget, setHoldTarget] = useState<BillingOrder | null>(null);
+  const [holdReason, setHoldReason] = useState("");
+  const [bankNameInput, setBankNameInput] = useState("");
+  const [bankAccountNameInput, setBankAccountNameInput] = useState("");
+  const [bankAccountNumberInput, setBankAccountNumberInput] = useState("");
+  const [bankError, setBankError] = useState("");
   const [printDeliveryId, setPrintDeliveryId] = useState<string | null>(null);
   const [printPayment, setPrintPayment] = useState<(InvoicePayment & {
     invoiceNumber: string;
@@ -214,6 +241,59 @@ export function BillingPage({ language }: { language: Language }) {
   const deliveryQueue = (overview?.orders ?? []).filter(
     (order) => order.status === "PRODUCTION_COMPLETED" || order.status === "READY_FOR_DELIVERY",
   );
+  const awaitingReceiptQueue = (overview?.orders ?? []).filter(
+    (order) => order.status === "PRODUCTION_COMPLETED",
+  );
+  const bankAccounts = overview?.bankAccounts ?? [];
+  const staffMembers = overview?.staffMembers ?? [];
+
+  const confirmReceiptMutation = useMutation({
+    mutationFn: (orderId: string) =>
+      apiClient.request(`/billing/orders/${encodeURIComponent(orderId)}/confirm-receipt`, { method: "POST" }),
+    onSuccess: invalidateWithToast,
+  });
+
+  const holdMutation = useMutation({
+    mutationFn: ({ orderId, hold, reason }: { orderId: string; hold: boolean; reason?: string }) =>
+      apiClient.request(`/billing/orders/${encodeURIComponent(orderId)}/payment-hold`, {
+        method: "POST",
+        body: JSON.stringify({ hold, ...(reason ? { reason } : {}) }),
+      }),
+    onSuccess: async () => {
+      setHoldTarget(null);
+      setHoldReason("");
+      await invalidateWithToast();
+    },
+  });
+
+  const addBankMutation = useMutation({
+    mutationFn: () =>
+      apiClient.request("/billing/bank-accounts", {
+        method: "POST",
+        body: JSON.stringify({
+          bankName: bankNameInput.trim(),
+          accountName: bankAccountNameInput.trim(),
+          accountNumber: bankAccountNumberInput.trim(),
+        }),
+      }),
+    onSuccess: async () => {
+      setBankNameInput("");
+      setBankAccountNameInput("");
+      setBankAccountNumberInput("");
+      setBankError("");
+      await invalidateWithToast();
+    },
+    onError: (cause) => setBankError(errorText(cause, text("Could not add bank account.", "የባንክ ሂሳቡን መጨመር አልተቻለም።"))),
+  });
+
+  const toggleBankMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
+      apiClient.request(`/billing/bank-accounts/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ isActive }),
+      }),
+    onSuccess: invalidateWithToast,
+  });
 
   const invoicePagination = usePagination(openInvoices, 10, activeTab);
   const paymentPagination = usePagination(paymentHistory, 10, activeTab);
@@ -289,6 +369,15 @@ export function BillingPage({ language }: { language: Language }) {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "awaiting"}
+          className={`order-section-tab${activeTab === "awaiting" ? " active" : ""}`}
+          onClick={() => setActiveTab("awaiting")}
+        >
+          {translate(language, "tabAwaitingReceipt")} ({awaitingReceiptQueue.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "invoices"}
           className={`order-section-tab${activeTab === "invoices" ? " active" : ""}`}
           onClick={() => setActiveTab("invoices")}
@@ -333,6 +422,15 @@ export function BillingPage({ language }: { language: Language }) {
             {text("Receivables / Credit", "ብድር እና ቀሪ ሂሳብ")}
           </button>
         )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "banks"}
+          className={`order-section-tab${activeTab === "banks" ? " active" : ""}`}
+          onClick={() => setActiveTab("banks")}
+        >
+          {translate(language, "tabBankAccounts")} ({bankAccounts.length})
+        </button>
         {overview.cancelledOrders && overview.cancelledOrders.length > 0 && (
           <button
             type="button"
@@ -345,6 +443,127 @@ export function BillingPage({ language }: { language: Language }) {
           </button>
         )}
       </div>
+
+      {activeTab === "awaiting" && (
+        <section className="content-card billing-section">
+          <div className="card-heading">
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <CheckCircle2 size={18} />
+              <h3>{translate(language, "tabAwaitingReceipt")} ({awaitingReceiptQueue.length})</h3>
+            </div>
+          </div>
+          {awaitingReceiptQueue.length === 0 ? (
+            <p className="billing-empty">{text("No completed orders awaiting finance receipt.", "የፋይናንስ ርክክብ የሚጠብቁ የተጠናቀቁ ትዕዛዞች የሉም።")}</p>
+          ) : (
+            <div className="compact-action-list">
+              {awaitingReceiptQueue.map((order) => (
+                <div className="billing-draft-row" key={`awaiting-${order.id}`}>
+                  <div>
+                    <strong>{order.orderNumber} · {order.client.name}</strong>
+                    <small className="table-subline">
+                      {money(order.totalAmount)} · {order.paymentStatus}
+                      {order.financeReceivedAt ? ` · ${translate(language, "financeReceiptConfirmedBadge")} (${order.financeReceivedByName ?? "Finance"})` : ""}
+                    </small>
+                  </div>
+                  <div className="inventory-row-actions">
+                    {order.financeReceivedAt ? (
+                      <StatusBadge label={translate(language, "financeReceiptConfirmedBadge")} tone="emerald" icon="done" />
+                    ) : canManage ? (
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={confirmReceiptMutation.isPending}
+                        onClick={() => confirmReceiptMutation.mutate(order.id)}
+                      >
+                        <CheckCircle2 size={15} /> {translate(language, "confirmOrderReceiptBtn")}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {activeTab === "banks" && (
+        <section className="content-card billing-section">
+          <div className="card-heading">
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <Landmark size={18} />
+              <h3>{translate(language, "tabBankAccounts")}</h3>
+            </div>
+          </div>
+          {canManage && (
+            <form
+              className="form-grid"
+              style={{ marginBottom: "16px" }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                addBankMutation.mutate();
+              }}
+            >
+              <label>
+                <span>{translate(language, "bankNameLabel")}</span>
+                <input required maxLength={120} value={bankNameInput} onChange={(e) => setBankNameInput(e.target.value)} />
+              </label>
+              <label>
+                <span>{translate(language, "accountNameLabel")}</span>
+                <input required maxLength={160} value={bankAccountNameInput} onChange={(e) => setBankAccountNameInput(e.target.value)} />
+              </label>
+              <label>
+                <span>{translate(language, "accountNumberLabel")}</span>
+                <input required maxLength={64} value={bankAccountNumberInput} onChange={(e) => setBankAccountNumberInput(e.target.value)} />
+              </label>
+              <div style={{ display: "flex", alignItems: "flex-end" }}>
+                <button className="primary-button" type="submit" disabled={addBankMutation.isPending}>
+                  {translate(language, "addBankAccountBtn")}
+                </button>
+              </div>
+              {bankError && <p className="inline-error" role="alert">{bankError}</p>}
+            </form>
+          )}
+          {bankAccounts.length === 0 ? (
+            <p className="billing-empty">{text("No company bank accounts configured yet.", "የኩባንያ ባንክ ሂሳቦች ገና አልተመዘገቡም።")}</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{translate(language, "bankNameLabel")}</th>
+                    <th>{translate(language, "accountNameLabel")}</th>
+                    <th>{translate(language, "accountNumberLabel")}</th>
+                    <th>{translate(language, "status")}</th>
+                    {canManage && <th>{translate(language, "actions")}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {bankAccounts.map((acc) => (
+                    <tr key={acc.id}>
+                      <td><strong>{acc.bankName}</strong></td>
+                      <td>{acc.accountName}</td>
+                      <td><code>{acc.accountNumber}</code></td>
+                      <td><StatusBadge label={acc.isActive ? text("Active", "ንቁ") : text("Inactive", "ቦዝኗል")} tone={acc.isActive ? "emerald" : "slate"} /></td>
+                      {canManage && (
+                        <td>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={toggleBankMutation.isPending}
+                            onClick={() => toggleBankMutation.mutate({ id: acc.id, isActive: !acc.isActive })}
+                          >
+                            {translate(language, "toggleActiveBtn")}
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {activeTab === "invoices" && (
         <>
@@ -731,6 +950,14 @@ export function BillingPage({ language }: { language: Language }) {
                       language={language}
                       onSuccess={invalidateWithToast}
                       onOpenDrawer={() => setDeliveryTarget(order)}
+                      onToggleHold={() => {
+                        if (order.paymentHold) {
+                          holdMutation.mutate({ orderId: order.id, hold: false });
+                        } else {
+                          setHoldReason("");
+                          setHoldTarget(order);
+                        }
+                      }}
                     />
                   ))}
                 </div>
@@ -830,12 +1057,50 @@ export function BillingPage({ language }: { language: Language }) {
         {paymentTarget && (
           <PaymentForm
             invoice={paymentTarget}
+            bankAccounts={bankAccounts.filter((acc) => acc.isActive)}
+            staffMembers={staffMembers}
             language={language}
             onSuccess={async () => {
               setPaymentTarget(null);
               await invalidateWithToast();
             }}
           />
+        )}
+      </ActionDrawer>
+
+      <ActionDrawer
+        open={holdTarget !== null}
+        title={holdTarget ? `${translate(language, "paymentHoldBtn")} · ${holdTarget.orderNumber}` : ""}
+        closeLabel={translate(language, "closeDialog")}
+        onClose={() => setHoldTarget(null)}
+      >
+        {holdTarget && (
+          <form
+            className="page-stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!holdReason.trim()) return;
+              holdMutation.mutate({ orderId: holdTarget.id, hold: true, reason: holdReason.trim() });
+            }}
+          >
+            <label className="workflow-field">
+              <span>{translate(language, "paymentHoldReasonLabel")}</span>
+              <textarea
+                required
+                rows={3}
+                maxLength={500}
+                value={holdReason}
+                onChange={(e) => setHoldReason(e.target.value)}
+                placeholder={translate(language, "actionNotesPlaceholder")}
+              />
+            </label>
+            <div className="form-actions">
+              <button type="button" className="secondary-button" onClick={() => setHoldTarget(null)}>{translate(language, "cancel")}</button>
+              <button type="submit" className="primary-button" disabled={!holdReason.trim() || holdMutation.isPending}>
+                <Lock size={14} /> {translate(language, "paymentHoldBtn")}
+              </button>
+            </div>
+          </form>
         )}
       </ActionDrawer>
 
@@ -1112,6 +1377,7 @@ function DeliveryOrderSummaryRow({
   language,
   onSuccess,
   onOpenDrawer,
+  onToggleHold,
 }: {
   order: BillingOrder;
   invoices: Invoice[];
@@ -1119,40 +1385,88 @@ function DeliveryOrderSummaryRow({
   language: Language;
   onSuccess: () => Promise<void>;
   onOpenDrawer: () => void;
+  onToggleHold: () => void;
 }) {
   const text = useBillingText(language);
   const [error, setError] = useState("");
+  const [dueDateInput, setDueDateInput] = useState("");
+  const hasDueAt = invoices.some((inv) => Boolean(inv.dueAt));
+  const totalInvoicedSettled = invoices.reduce(
+    (s, inv) => s + (Number(inv.amount) - Number(inv.balanceDue)),
+    0,
+  );
+  const hasOutstanding = totalInvoicedSettled < Number(order.totalAmount) - 0.01;
+  const needsDueDateOnReady = hasOutstanding && !hasDueAt;
   const readyMutation = useMutation({
-    mutationFn: () => apiClient.request(`/billing/orders/${encodeURIComponent(order.id)}/ready-for-delivery`, { method: "POST" }),
+    mutationFn: () =>
+      apiClient.request(`/billing/orders/${encodeURIComponent(order.id)}/ready-for-delivery`, {
+        method: "POST",
+        body: JSON.stringify(
+          dueDateInput ? { paymentDueDate: `${dueDateInput}T00:00:00.000Z` } : {},
+        ),
+      }),
     onSuccess,
     onError: (cause) => setError(errorText(cause, text("Could not mark order ready.", "ትዕዛዙን ለማድረስ ዝግጁ ማድረግ አልተቻለም።"))),
   });
   const fullyInvoiced = invoices.reduce((sum, invoice) => sum + Number(invoice.amount), 0) >= Number(order.totalAmount);
   return (
-    <div className="billing-draft-row">
-      <div>
-        <strong>{order.orderNumber} · {order.client.name}</strong>
-        <small className="table-subline">
-          {order.status.replace(/_/g, " ")} · {fullyInvoiced ? text("Fully invoiced", "ሙሉ ደረሰኝ ተቆርጧል") : text("Final invoice pending", "የመጨረሻ ደረሰኝ ይቀራል")}
-        </small>
-        {error && <span className="form-error" role="alert">{error}</span>}
-      </div>
-      <div className="inventory-row-actions">
-        {canManage && order.status === "PRODUCTION_COMPLETED" && (
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={() => readyMutation.mutate()}
-            disabled={readyMutation.isPending || !fullyInvoiced}
-          >
-            {text("Mark ready", "ዝግጁ አድርግ")}
-          </button>
-        )}
-        {order.status === "READY_FOR_DELIVERY" && (
-          <button className="primary-button" type="button" onClick={onOpenDrawer}>
-            {text("Dispatch / Sign off", "ርክክብ መዝግብ")}
-          </button>
-        )}
+    <div className="billing-draft-row" style={{ flexDirection: "column", alignItems: "stretch", gap: "8px" }}>
+      {order.paymentHold && (
+        <div className="payment-hold-banner" role="alert">
+          <Lock size={16} aria-hidden="true" />
+          <span>
+            <strong>{translate(language, "paymentHoldBannerTitle")}</strong>
+            {order.paymentHoldReason ? ` — ${order.paymentHoldReason}` : ""}
+          </span>
+        </div>
+      )}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+        <div>
+          <strong>{order.orderNumber} · {order.client.name}</strong>
+          <small className="table-subline">
+            {order.status.replace(/_/g, " ")} · {fullyInvoiced ? text("Fully invoiced", "ሙሉ ደረሰኝ ተቆርጧል") : text("Final invoice pending", "የመጨረሻ ደረሰኝ ይቀራል")}
+          </small>
+          {error && <span className="form-error" role="alert">{error}</span>}
+        </div>
+        <div className="inventory-row-actions">
+          {canManage && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onToggleHold}
+            >
+              {order.paymentHold ? <LockOpen size={14} /> : <Lock size={14} />}
+              {" "}
+              {order.paymentHold ? translate(language, "releaseHoldBtn") : translate(language, "paymentHoldBtn")}
+            </button>
+          )}
+          {canManage && order.status === "PRODUCTION_COMPLETED" && (
+            <>
+              {needsDueDateOnReady && (
+                <input
+                  type="date"
+                  aria-label={translate(language, "paymentDueDateLabel")}
+                  title={translate(language, "paymentDueDateLabel")}
+                  value={dueDateInput}
+                  onChange={(e) => setDueDateInput(e.target.value)}
+                />
+              )}
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => readyMutation.mutate()}
+                disabled={readyMutation.isPending || !fullyInvoiced || Boolean(order.paymentHold) || (needsDueDateOnReady && !dueDateInput)}
+              >
+                {text("Mark ready", "ዝግጁ አድርግ")}
+              </button>
+            </>
+          )}
+          {order.status === "READY_FOR_DELIVERY" && (
+            <button className="primary-button" type="button" disabled={Boolean(order.paymentHold)} onClick={onOpenDrawer}>
+              {text("Dispatch / Sign off", "ርክክብ መዝግብ")}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1160,10 +1474,14 @@ function DeliveryOrderSummaryRow({
 
 function PaymentForm({
   invoice,
+  bankAccounts,
+  staffMembers,
   language,
   onSuccess,
 }: {
   invoice: Invoice;
+  bankAccounts: BankAccountItem[];
+  staffMembers: StaffMemberItem[];
   language: Language;
   onSuccess: () => Promise<void>;
 }) {
@@ -1172,7 +1490,12 @@ function PaymentForm({
   const [amount, setAmount] = useState(invoice.availableToCollect);
   const [chequeNumber, setChequeNumber] = useState("");
   const [bankName, setBankName] = useState("");
+  const [drawerName, setDrawerName] = useState("");
   const [reference, setReference] = useState("");
+  const [receivedByStaffId, setReceivedByStaffId] = useState("");
+  const [handedToStaffId, setHandedToStaffId] = useState("");
+  const [bankAccountId, setBankAccountId] = useState("");
+  const [paymentDueDate, setPaymentDueDate] = useState("");
   const [fiscalReceiptNumber, setFiscalReceiptNumber] = useState("");
   const [vatAmount, setVatAmount] = useState("");
   const [withholdingAmount, setWithholdingAmount] = useState("");
@@ -1181,6 +1504,9 @@ function PaymentForm({
   useEffect(() => {
     setAmount(invoice.availableToCollect);
   }, [invoice.availableToCollect]);
+  const collectCap = Number(invoice.availableToCollect);
+  const enteredPaymentNum = Number(amount || 0);
+  const remainingAfterPayment = Math.max(0, collectCap - enteredPaymentNum);
   const mutation = useMutation({
     mutationFn: async () => {
       const created = await apiClient.request<{ data: { id: string } }>(`/billing/invoices/${encodeURIComponent(invoice.id)}/payments`, {
@@ -1188,11 +1514,24 @@ function PaymentForm({
         body: JSON.stringify({
           amount,
           method,
-          reference: reference.trim() || undefined,
+          ...(reference.trim() ? { reference: reference.trim() } : {}),
+          ...(method === "CASH" && receivedByStaffId ? { receivedByStaffId } : {}),
+          ...(method === "BANK_TRANSFER" && bankAccountId ? { bankAccountId } : {}),
+          ...(method === "CHEQUE"
+            ? {
+                bankAccountId,
+                handedToStaffId,
+                cheque: {
+                  chequeNumber,
+                  bankName,
+                  ...(drawerName.trim() ? { drawerName: drawerName.trim() } : {}),
+                },
+              }
+            : {}),
+          ...(paymentDueDate ? { paymentDueDate: `${paymentDueDate}T00:00:00.000Z` } : {}),
           fiscalReceiptNumber: fiscalReceiptNumber.trim() || undefined,
           vatAmount: vatAmount.trim() || undefined,
           withholdingAmount: withholdingAmount.trim() || undefined,
-          ...(method === "CHEQUE" ? { cheque: { chequeNumber, bankName } } : {}),
         }),
       });
       if (receiptFile && created.data?.id) {
@@ -1204,7 +1543,12 @@ function PaymentForm({
       setError("");
       setChequeNumber("");
       setBankName("");
+      setDrawerName("");
       setReference("");
+      setReceivedByStaffId("");
+      setHandedToStaffId("");
+      setBankAccountId("");
+      setPaymentDueDate("");
       setFiscalReceiptNumber("");
       setVatAmount("");
       setWithholdingAmount("");
@@ -1213,10 +1557,7 @@ function PaymentForm({
     },
     onError: (cause) => setError(errorText(cause, text("Could not record payment.", "ክፍያውን መመዝገብ አልተቻለም።"))),
   });
-  const collectCap = Number(invoice.availableToCollect);
-  const enteredPaymentNum = Number(amount || 0);
   const invalidPaymentAmount = enteredPaymentNum <= 0 || enteredPaymentNum > collectCap + 0.001;
-  const remainingAfterPayment = Math.max(0, collectCap - enteredPaymentNum);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1246,13 +1587,64 @@ function PaymentForm({
           <option value="CHEQUE">{text("Cheque", "ቼክ")}</option>
         </select>
       </label>
-      {method === "CHEQUE" ? (
+      {method === "CASH" && (
+        <label>
+          {translate(language, "receivedByStaffLabel")} · {translate(language, "required")}
+          <select required value={receivedByStaffId} onChange={(e) => setReceivedByStaffId(e.target.value)}>
+            <option value="">{translate(language, "chooseAction")}</option>
+            {staffMembers.map((staff) => (
+              <option key={staff.id} value={staff.id}>{staff.fullName} ({staff.role.replace(/_/g, " ")})</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {method === "BANK_TRANSFER" && (
         <>
-          <label>{text("Cheque number", "የቼክ ቁጥር")}<input required maxLength={80} value={chequeNumber} onChange={(event) => setChequeNumber(event.target.value)} /></label>
-          <label>{text("Bank", "ባንክ")}<input required maxLength={120} value={bankName} onChange={(event) => setBankName(event.target.value)} /></label>
+          <label>
+            {translate(language, "bankAccountLabel")} · {translate(language, "required")}
+            <select required value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)}>
+              <option value="">{translate(language, "chooseAction")}</option>
+              {bankAccounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>{acc.bankName} — {acc.accountNumber}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {translate(language, "transferRefRequired")} · {translate(language, "required")}
+            <input required maxLength={120} value={reference} onChange={(event) => setReference(event.target.value)} />
+          </label>
         </>
-      ) : (
-        <label>{text("Reference", "ማጣቀሻ")}<input maxLength={120} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
+      )}
+      {method === "CHEQUE" && (
+        <>
+          <label>
+            {translate(language, "bankAccountLabel")} · {translate(language, "required")}
+            <select required value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)}>
+              <option value="">{translate(language, "chooseAction")}</option>
+              {bankAccounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>{acc.bankName} — {acc.accountNumber}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {translate(language, "handedToStaffLabel")} · {translate(language, "required")}
+            <select required value={handedToStaffId} onChange={(e) => setHandedToStaffId(e.target.value)}>
+              <option value="">{translate(language, "chooseAction")}</option>
+              {staffMembers.map((staff) => (
+                <option key={staff.id} value={staff.id}>{staff.fullName} ({staff.role.replace(/_/g, " ")})</option>
+              ))}
+            </select>
+          </label>
+          <label>{text("Cheque number", "የቼክ ቁጥር")}<input required maxLength={80} value={chequeNumber} onChange={(event) => setChequeNumber(event.target.value)} /></label>
+          <label>{text("Issuing bank", "ቼኩ የወጣበት ባንክ")}<input required maxLength={120} value={bankName} onChange={(event) => setBankName(event.target.value)} /></label>
+          <label>{text("Drawer name (optional)", "የአውጪው ስም (አማራጭ)")}<input maxLength={160} value={drawerName} onChange={(event) => setDrawerName(event.target.value)} /></label>
+        </>
+      )}
+      {remainingAfterPayment > 0 && (
+        <label>
+          {translate(language, "paymentDueDateLabel")}
+          <input type="date" value={paymentDueDate} onChange={(e) => setPaymentDueDate(e.target.value)} />
+        </label>
       )}
       <label>{text("Fiscal receipt #", "የፊስካል ደረሰኝ ቁጥር")}<input maxLength={80} value={fiscalReceiptNumber} onChange={(event) => setFiscalReceiptNumber(event.target.value)} /></label>
       <div className="inventory-row-actions">

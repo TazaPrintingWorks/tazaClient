@@ -1,10 +1,16 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
 import { AlertCircle, LockKeyhole } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
 import { LanguageSwitch } from "../../components/LanguageSwitch";
+import { DeveloperFooter } from "../../components/ui/DeveloperFooter";
 import { ApiError } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
+
+const LANDING_BACKGROUNDS = [
+  "/taza-landing-1.jpg",
+  "/taza-landing-2.jpg",
+] as const;
 
 export function SignInPage({
   language,
@@ -20,6 +26,14 @@ export function SignInPage({
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % LANDING_BACKGROUNDS.length);
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   if (user) {
     return <Navigate to="/dashboard" replace />;
@@ -53,6 +67,16 @@ export function SignInPage({
   return (
     <main className="entry-page">
       <section className="intro-panel" aria-labelledby="brand-title">
+        <div className="intro-bg-carousel" aria-hidden="true">
+          {LANDING_BACKGROUNDS.map((src, index) => (
+            <div
+              key={src}
+              className={`intro-bg-slide${index === activeSlide ? " active" : ""}`}
+              style={{ backgroundImage: `url(${src})` }}
+            />
+          ))}
+        </div>
+        <div className="intro-bg-overlay" aria-hidden="true" />
         <div className="intro-topline">
           <div className="brand-lockup">
             <img className="signin-brand-logo" src="/taza-logo-white.png" alt="ታዛ የህትመት ሥራዎች" />
@@ -147,6 +171,7 @@ export function SignInPage({
         </div>
         <p className="access-footer">TAZA OPERATIONS · ACCESS CONTROLLED</p>
       </section>
+      <DeveloperFooter language={language} />
     </main>
   );
 }

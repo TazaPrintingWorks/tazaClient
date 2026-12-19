@@ -1,8 +1,9 @@
 import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { showErrorToast, showSuccessToast } from "../../components/ui/ToastProvider";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Bell, CalendarDays, Languages, Link2, Palette, Smartphone } from "lucide-react";
+import { useUnsavedGuard } from "../../components/ui/UnsavedGuardContext";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Bell, Clock3, Languages, Link2, Palette, Save, Smartphone } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "../../auth/SessionContext";
 import { ApiError, apiClient } from "../../lib/api";
@@ -74,6 +75,7 @@ export function SettingsPage({
 }) {
   const { user, refreshUser } = useSession();
   const queryClient = useQueryClient();
+  const { registerGuard } = useUnsavedGuard();
   const text = (key: Parameters<typeof translate>[1]) => translate(language, key);
   const preferencesQuery = useQuery({
     queryKey: ["settings", "preferences"],
@@ -88,10 +90,30 @@ export function SettingsPage({
     queryFn: () => apiClient.request<{ data: PushConfiguration }>("/settings/push/config"),
   });
 
+  const canConfigureReminders =
+    user?.role === "FIRST_MANAGER" ||
+    user?.role === "SECOND_MANAGER" ||
+    user?.role === "ACCOUNTANT" ||
+    user?.role === "SYSTEM_ADMIN";
+  const systemSettingsQuery = useQuery({
+    queryKey: ["settings", "system"],
+    queryFn: () => apiClient.request<{ data: { overdueReminderIntervalDays: number } }>("/settings/system"),
+    enabled: Boolean(canConfigureReminders),
+  });
+  const [reminderDays, setReminderDays] = useState(2);
+  const [baselineReminderDays, setBaselineReminderDays] = useState(2);
+  const [savingReminder, setSavingReminder] = useState(false);
+
   const [preferences, setPreferences] = useState<UserPreferences>(defaultPreferences);
+  const [baseline, setBaseline] = useState<UserPreferences>(defaultPreferences);
   const savedPreferencesRef = useRef(user?.preferences);
   savedPreferencesRef.current = user?.preferences;
-  const [saving, setSaving] = useState(false);
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
+  const baselineRef = useRef(baseline);
+  baselineRef.current = baseline;
+
+  const [savingSection, setSavingSection] = useState<"display" | "notifications" | "telegram" | "all" | null>(null);
   const [busyIntegration, setBusyIntegration] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -101,18 +123,116 @@ export function SettingsPage({
   useEffect(() => {
     if (preferencesQuery.data?.data) {
       setPreferences(preferencesQuery.data.data);
+      setBaseline(preferencesQuery.data.data);
       applyDisplayPreferences(preferencesQuery.data.data, true);
     }
   }, [preferencesQuery.data?.data]);
 
-  // Revert unsaved live preview only when the user leaves Settings without saving.
   useEffect(() => {
+    const days = systemSettingsQuery.data?.data?.overdueReminderIntervalDays;
+    if (typeof days === "number") {
+      setReminderDays(days);
+      setBaselineReminderDays(days);
+    }
+  }, [systemSettingsQuery.data?.data?.overdueReminderIntervalDays]);
+
+  const isDisplayDirty =
+    preferences.language !== baseline.language ||
+    preferences.calendarMode !== baseline.calendarMode ||
+    preferences.fontSize !== baseline.fontSize ||
+    preferences.fontFamily !== baseline.fontFamily ||
+    preferences.theme !== baseline.theme;
+
+  const isNotificationsDirty =
+    preferences.orderUpdates !== baseline.orderUpdates ||
+    preferences.designUpdates !== baseline.designUpdates ||
+    preferences.productionUpdates !== baseline.productionUpdates ||
+    preferences.inventoryUpdates !== baseline.inventoryUpdates ||
+    preferences.billingUpdates !== baseline.billingUpdates;
+
+  const isTelegramDirty = preferences.telegramEnabled !== baseline.telegramEnabled;
+  const isReminderDirty = Boolean(canConfigureReminders && reminderDays !== baselineReminderDays);
+  const hasAnyUnsaved = isDisplayDirty || isNotificationsDirty || isTelegramDirty || isReminderDirty;
+
+  const persistPreferences = useCallback(
+    async (
+      payload: UserPreferences,
+      section: "display" | "notifications" | "telegram" | "all",
+    ): Promise<boolean> => {
+      setSavingSection(section);
+      setError("");
+      setMessage("");
+      try {
+        const response = await apiClient.request<{ data: UserPreferences }>("/settings/preferences", {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        setPreferences(response.data);
+        setBaseline(response.data);
+        applyDisplayPreferences(response.data, true);
+        await refreshUser();
+        onChangeLanguage(response.data.language === "AM" ? "am" : "en");
+        setMessage(text("settingsSaved"));
+        showSuccessToast(text("settingsSaved"));
+        await queryClient.invalidateQueries({ queryKey: ["settings"] });
+        return true;
+      } catch (requestError) {
+        const msg = requestError instanceof ApiError ? requestError.message : text("saveFailed");
+        setError(msg);
+        showErrorToast(msg);
+        return false;
+      } finally {
+        setSavingSection(null);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onChangeLanguage, queryClient, refreshUser, language],
+  );
+
+  // Register navigation guard so leaving Settings with unsaved changes prompts Save vs Discard.
+  useEffect(() => {
+    registerGuard({
+      isDirty: () => {
+        const cur = preferencesRef.current;
+        const base = baselineRef.current;
+        return (
+          cur.language !== base.language ||
+          cur.calendarMode !== base.calendarMode ||
+          cur.fontSize !== base.fontSize ||
+          cur.fontFamily !== base.fontFamily ||
+          cur.theme !== base.theme ||
+          cur.orderUpdates !== base.orderUpdates ||
+          cur.designUpdates !== base.designUpdates ||
+          cur.productionUpdates !== base.productionUpdates ||
+          cur.inventoryUpdates !== base.inventoryUpdates ||
+          cur.billingUpdates !== base.billingUpdates ||
+          cur.telegramEnabled !== base.telegramEnabled
+        );
+      },
+      onSave: () => persistPreferences(preferencesRef.current, "all"),
+      onDiscard: () => {
+        const base = baselineRef.current;
+        setPreferences(base);
+        applyDisplayPreferences(base, true);
+      },
+    });
     return () => {
+      registerGuard(null);
       if (savedPreferencesRef.current) {
         applyDisplayPreferences(savedPreferencesRef.current, false);
       }
     };
-  }, []);
+  }, [persistPreferences, registerGuard]);
+
+  useEffect(() => {
+    if (!hasAnyUnsaved) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasAnyUnsaved]);
 
   const categoryOptions = useMemo(() => [
     { key: "orderUpdates" as const, label: "orderNotifications" as const },
@@ -132,29 +252,57 @@ export function SettingsPage({
     });
   }
 
-  async function saveSettings(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
-    setMessage("");
+  function saveDisplayOnly() {
+    const nextPayload: UserPreferences = {
+      ...baseline,
+      language: preferences.language,
+      calendarMode: preferences.calendarMode,
+      fontSize: preferences.fontSize,
+      fontFamily: preferences.fontFamily,
+      theme: preferences.theme,
+    };
+    void persistPreferences(nextPayload, "display");
+  }
+
+  function saveNotificationsOnly() {
+    const nextPayload: UserPreferences = {
+      ...baseline,
+      orderUpdates: preferences.orderUpdates,
+      designUpdates: preferences.designUpdates,
+      productionUpdates: preferences.productionUpdates,
+      inventoryUpdates: preferences.inventoryUpdates,
+      billingUpdates: preferences.billingUpdates,
+    };
+    void persistPreferences(nextPayload, "notifications");
+  }
+
+  function saveTelegramOnly() {
+    const nextPayload: UserPreferences = {
+      ...baseline,
+      telegramEnabled: preferences.telegramEnabled,
+    };
+    void persistPreferences(nextPayload, "telegram");
+  }
+
+  async function saveReminderSettings() {
+    if (!Number.isInteger(reminderDays) || reminderDays < 1 || reminderDays > 30) {
+      showErrorToast(text("overdueIntervalDaysLabel"));
+      return;
+    }
+    setSavingReminder(true);
     try {
-      const response = await apiClient.request<{ data: UserPreferences }>("/settings/preferences", {
+      const response = await apiClient.request<{ data: { overdueReminderIntervalDays: number } }>("/settings/system", {
         method: "PUT",
-        body: JSON.stringify(preferences),
+        body: JSON.stringify({ overdueReminderIntervalDays: reminderDays }),
       });
-      setPreferences(response.data);
-      applyDisplayPreferences(response.data, true);
-      await refreshUser();
-      onChangeLanguage(response.data.language === "AM" ? "am" : "en");
-      setMessage(text("settingsSaved"));
-      showSuccessToast(text("settingsSaved"));
-      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      setReminderDays(response.data.overdueReminderIntervalDays);
+      setBaselineReminderDays(response.data.overdueReminderIntervalDays);
+      showSuccessToast(text("reminderSettingsSaved"));
+      await queryClient.invalidateQueries({ queryKey: ["settings", "system"] });
     } catch (requestError) {
-      const msg = requestError instanceof ApiError ? requestError.message : text("saveFailed");
-      setError(msg);
-      showErrorToast(msg);
+      showErrorToast(requestError instanceof ApiError ? requestError.message : text("saveFailed"));
     } finally {
-      setSaving(false);
+      setSavingReminder(false);
     }
   }
 
@@ -178,6 +326,7 @@ export function SettingsPage({
       await apiClient.request("/settings/telegram/link", { method: "DELETE" });
       await queryClient.invalidateQueries({ queryKey: ["settings", "telegram"] });
       setPreferences((current) => ({ ...current, telegramEnabled: false }));
+      setBaseline((current) => ({ ...current, telegramEnabled: false }));
       setMessage(text("telegramUnlinked"));
       showSuccessToast(text("telegramUnlinked"));
     } catch (requestError) {
@@ -219,6 +368,7 @@ export function SettingsPage({
         }),
       });
       setPreferences((current) => ({ ...current, pushEnabled: true }));
+      setBaseline((current) => ({ ...current, pushEnabled: true }));
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
       setMessage(text("browserPushEnabled"));
       showSuccessToast(text("browserPushEnabled"));
@@ -245,6 +395,7 @@ export function SettingsPage({
         await subscription.unsubscribe();
       }
       setPreferences((current) => ({ ...current, pushEnabled: false }));
+      setBaseline((current) => ({ ...current, pushEnabled: false }));
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
       setMessage(text("browserPushDisabled"));
       showSuccessToast(text("browserPushDisabled"));
@@ -282,7 +433,7 @@ export function SettingsPage({
       {error && <p className="form-feedback error" role="alert">{error}</p>}
       {message && <p className="form-feedback success" role="status">{message}</p>}
 
-      <form className="settings-form" onSubmit={(event) => void saveSettings(event)}>
+      <div className="settings-form">
         <section className="content-card settings-section">
           <div className="settings-section-heading">
             <span className="settings-section-icon"><Languages size={19} /></span>
@@ -346,6 +497,17 @@ export function SettingsPage({
             <p>{text("displayPreviewBody")}</p>
             <small>{formatDateForUser(new Date(), language, preferences.calendarMode, "fullDate")}</small>
           </div>
+          <div className="settings-section-footer">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!isDisplayDirty || savingSection !== null}
+              onClick={saveDisplayOnly}
+            >
+              <Save size={15} aria-hidden="true" />
+              <span>{savingSection === "display" ? text("saving") : text("saveDisplayPrefs")}</span>
+            </button>
+          </div>
         </section>
 
         <section className="content-card settings-section">
@@ -364,6 +526,17 @@ export function SettingsPage({
                 <input type="checkbox" checked={preferences[option.key]} onChange={(event) => updatePreference(option.key, event.target.checked)} />
               </label>
             ))}
+          </div>
+          <div className="settings-section-footer">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!isNotificationsDirty || savingSection !== null}
+              onClick={saveNotificationsOnly}
+            >
+              <Save size={15} aria-hidden="true" />
+              <span>{savingSection === "notifications" ? text("saving") : text("saveNotificationPrefs")}</span>
+            </button>
           </div>
         </section>
 
@@ -388,7 +561,52 @@ export function SettingsPage({
             <span>{text("telegramNotifications")}</span>
             <input type="checkbox" checked={preferences.telegramEnabled} disabled={!telegram?.configured || !telegram.linked} onChange={(event) => updatePreference("telegramEnabled", event.target.checked)} />
           </label>
+          <div className="settings-section-footer">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!isTelegramDirty || savingSection !== null}
+              onClick={saveTelegramOnly}
+            >
+              <Save size={15} aria-hidden="true" />
+              <span>{savingSection === "telegram" ? text("saving") : text("saveTelegramPrefs")}</span>
+            </button>
+          </div>
         </section>
+
+        {canConfigureReminders && (
+          <section className="content-card settings-section">
+            <div className="settings-section-heading">
+              <span className="settings-section-icon"><Clock3 size={19} /></span>
+              <div>
+                <h3>{text("reminderSettingsTitle")}</h3>
+                <p>{text("reminderSettingsDesc")}</p>
+              </div>
+            </div>
+            <label className="workflow-field" style={{ maxWidth: "280px" }}>
+              <span>{text("overdueIntervalDaysLabel")}</span>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                step={1}
+                value={reminderDays}
+                onChange={(e) => setReminderDays(Math.max(1, Math.min(30, Number(e.target.value || 1))))}
+              />
+            </label>
+            <div className="settings-section-footer">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={!isReminderDirty || savingReminder}
+                onClick={() => void saveReminderSettings()}
+              >
+                <Save size={15} aria-hidden="true" />
+                <span>{savingReminder ? text("saving") : text("saveReminderSettingsBtn")}</span>
+              </button>
+            </div>
+          </section>
+        )}
 
         <section className="content-card settings-section">
           <div className="settings-section-heading">
@@ -404,12 +622,7 @@ export function SettingsPage({
             )}
           </div>
         </section>
-
-        <div className="settings-save-row">
-          <span><CalendarDays size={16} /> {text("settingsSaveNote")}</span>
-          <button className="primary-button" type="submit" disabled={saving}>{saving ? text("saving") : text("saveSettings")}</button>
-        </div>
-      </form>
+      </div>
     </div>
   );
 }

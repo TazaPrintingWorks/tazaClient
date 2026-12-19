@@ -1,9 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
+import { useSession } from "../../auth/SessionContext";
+import { IncompleteActionDialog } from "../../components/ui/IncompleteActionDialog";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { showSuccessToast } from "../../components/ui/ToastProvider";
+import { loadActionDraft, removeActionDraft, saveActionDraft } from "../../lib/actionDraftStore";
+import { speakActionAlert } from "../../lib/alertAudio";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 
@@ -99,21 +103,52 @@ function computeLineAmounts(
   };
 }
 
+const ORDER_CREATE_DRAFT_ID = "order-create";
+
+interface OrderCreateDraftPayload {
+  step: 1 | 2 | 3 | 4;
+  clientId: string;
+  title: string;
+  priority: "NORMAL" | "HIGH" | "URGENT";
+  requiresDesign: boolean;
+  sampleRequired: boolean;
+  category: OrderCategory;
+  paymentTerms: PaymentTerms;
+  depositGate: DepositGate;
+  deliveryDeadline: string;
+  autoVat15: boolean;
+  autoWht2: boolean;
+  lines: OrderLineForm[];
+}
+
 export function OrderCreatePage({ language }: { language: Language }) {
+  const { user } = useSession();
   const navigate = useNavigate();
   const text = (key: TranslationKey) => translate(language, key);
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [clientId, setClientId] = useState("");
-  const [title, setTitle] = useState("");
-  const [priority, setPriority] = useState<"NORMAL" | "HIGH" | "URGENT">("NORMAL");
-  const [sampleRequired, setSampleRequired] = useState(true);
-  const [category, setCategory] = useState<OrderCategory>("PRINTING");
-  const [paymentTerms, setPaymentTerms] = useState<PaymentTerms>("FULL_UPFRONT");
-  const [depositGate, setDepositGate] = useState<DepositGate>("BEFORE_PRODUCTION");
-  const [deliveryDeadline, setDeliveryDeadline] = useState("");
-  const [autoVat15, setAutoVat15] = useState(false);
-  const [autoWht2, setAutoWht2] = useState(false);
-  const [lines, setLines] = useState<OrderLineForm[]>([emptyLine()]);
+  const savedDraft = loadActionDraft<OrderCreateDraftPayload>(user?.id, ORDER_CREATE_DRAFT_ID);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(savedDraft?.data.step ?? 1);
+  const [clientId, setClientId] = useState(savedDraft?.data.clientId ?? "");
+  const [title, setTitle] = useState(savedDraft?.data.title ?? "");
+  const [priority, setPriority] = useState<"NORMAL" | "HIGH" | "URGENT">(savedDraft?.data.priority ?? "NORMAL");
+  const [requiresDesign, setRequiresDesign] = useState(savedDraft?.data.requiresDesign ?? true);
+  const [sampleRequired, setSampleRequired] = useState(savedDraft?.data.sampleRequired ?? true);
+  const [category, setCategory] = useState<OrderCategory>(savedDraft?.data.category ?? "PRINTING");
+  const [paymentTerms, setPaymentTerms] = useState<PaymentTerms>(savedDraft?.data.paymentTerms ?? "FULL_UPFRONT");
+  const [depositGate, setDepositGate] = useState<DepositGate>(savedDraft?.data.depositGate ?? "BEFORE_PRODUCTION");
+  const [deliveryDeadline, setDeliveryDeadline] = useState(savedDraft?.data.deliveryDeadline ?? "");
+  const [autoVat15, setAutoVat15] = useState(savedDraft?.data.autoVat15 ?? false);
+  const [autoWht2, setAutoWht2] = useState(savedDraft?.data.autoWht2 ?? false);
+  const [lines, setLines] = useState<OrderLineForm[]>(
+    savedDraft?.data.lines?.length ? savedDraft.data.lines : [emptyLine()],
+  );
+  const [restoredFromQueue, setRestoredFromQueue] = useState(Boolean(savedDraft));
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    if (!restoredFromQueue) return;
+    speakActionAlert(text("incompleteActionRestored"), language);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const clientsQuery = useQuery({
     queryKey: ["clients", "order-form"],
@@ -125,6 +160,7 @@ export function OrderCreatePage({ language }: { language: Language }) {
       clientId: string;
       title?: string;
       priority: "NORMAL" | "HIGH" | "URGENT";
+      requiresDesign: boolean;
       sampleRequired: boolean;
       category: OrderCategory;
       paymentTerms: PaymentTerms;
@@ -137,6 +173,7 @@ export function OrderCreatePage({ language }: { language: Language }) {
         body: JSON.stringify(body),
       }),
     onSuccess: ({ data }) => {
+      removeActionDraft(user?.id, ORDER_CREATE_DRAFT_ID);
       showSuccessToast(text("toastOrderCreated"));
       navigate(`/orders/${data.id}`, { replace: true });
     },
@@ -274,6 +311,7 @@ export function OrderCreatePage({ language }: { language: Language }) {
       clientId,
       ...(title.trim() ? { title: title.trim() } : {}),
       priority,
+      requiresDesign,
       sampleRequired,
       category,
       paymentTerms,
@@ -301,6 +339,70 @@ export function OrderCreatePage({ language }: { language: Language }) {
           : null;
 
   const selectedClientName = clientsQuery.data?.data.find((c) => c.id === clientId)?.name ?? "—";
+  const hasUnsavedProgress = Boolean(
+    clientId ||
+    title.trim() ||
+    deliveryDeadline ||
+    lines.some((line) => line.description.trim() || Number(line.unitPrice || 0) > 0),
+  );
+  const orderSuggestionEn = !step1Valid
+    ? "Select a client and category in Step 1 before advancing."
+    : !step2Valid
+      ? "Enter complete line descriptions, units, dimensions, or garment sizes in Step 2."
+      : "Review totals and click Create to submit the job order.";
+  const orderSuggestionAm = !step1Valid
+    ? "በደረጃ 1 ደንበኛና ምድብ ይምረጡ።"
+    : !step2Valid
+      ? "በደረጃ 2 የሥራ ዝርዝርና መጠን በሙሉ ያስገቡ።"
+      : "ድምሮችን አረጋግጠው የሥራ ትዕዛዙን ይፍጠሩ።";
+
+  function requestLeaveWizard() {
+    if (hasUnsavedProgress) {
+      setLeaveConfirmOpen(true);
+      return;
+    }
+    navigate("/orders");
+  }
+
+  function saveWizardAndLeave() {
+    saveActionDraft<OrderCreateDraftPayload>(user?.id, {
+      id: ORDER_CREATE_DRAFT_ID,
+      kind: "ORDER_CREATE",
+      title: `${text("newOrder")}${title.trim() ? ` · ${title.trim()}` : ""}`,
+      route: "/orders/new",
+      suggestionEn: orderSuggestionEn,
+      suggestionAm: orderSuggestionAm,
+      data: {
+        step,
+        clientId,
+        title,
+        priority,
+        requiresDesign,
+        sampleRequired,
+        category,
+        paymentTerms,
+        depositGate,
+        deliveryDeadline,
+        autoVat15,
+        autoWht2,
+        lines,
+      },
+    });
+    setLeaveConfirmOpen(false);
+    showSuccessToast(text("incompleteActionSavedToast"));
+    speakActionAlert(text("incompleteActionSavedToast"), language);
+    navigate("/orders");
+  }
+
+  function discardSavedDraft() {
+    removeActionDraft(user?.id, ORDER_CREATE_DRAFT_ID);
+    setRestoredFromQueue(false);
+    setStep(1);
+    setClientId("");
+    setTitle("");
+    setDeliveryDeadline("");
+    setLines([emptyLine()]);
+  }
 
   return (
     <div className="page-stack">
@@ -310,6 +412,18 @@ export function OrderCreatePage({ language }: { language: Language }) {
         backTo="/orders"
         backLabel={text("backToOrders")}
       />
+
+      {restoredFromQueue && (
+        <div className="pending-draft-bar" role="status">
+          <span>
+            <strong>{text("incompleteActionRestored")}</strong> ·{" "}
+            {language === "am" ? orderSuggestionAm : orderSuggestionEn}
+          </span>
+          <button type="button" className="secondary-button compact-btn" onClick={discardSavedDraft}>
+            {text("incompleteActionDiscardDraft")}
+          </button>
+        </div>
+      )}
 
       <div className="wizard-steps" role="tablist" aria-label={text("newOrder")}>
         {([
@@ -375,6 +489,10 @@ export function OrderCreatePage({ language }: { language: Language }) {
                 <span>{text("dueDate")}</span>
                 <input type="date" value={deliveryDeadline} onChange={(event) => setDeliveryDeadline(event.target.value)} />
                 {deadlineInPast && <small className="form-note">{text("deadlineInPastWarning")}</small>}
+              </label>
+              <label className="checkbox-field" style={{ alignSelf: "end" }}>
+                <input type="checkbox" checked={requiresDesign} onChange={(event) => setRequiresDesign(event.target.checked)} />
+                <span>{text("requiresDesignLabel")}</span>
               </label>
               <label className="checkbox-field" style={{ alignSelf: "end" }}>
                 <input type="checkbox" checked={sampleRequired} onChange={(event) => setSampleRequired(event.target.checked)} />
@@ -612,7 +730,7 @@ export function OrderCreatePage({ language }: { language: Language }) {
 
         <div className="form-actions">
           {step === 1 ? (
-            <Link className="secondary-button" to="/orders">{text("cancel")}</Link>
+            <button type="button" className="secondary-button" onClick={requestLeaveWizard}>{text("cancel")}</button>
           ) : (
             <button type="button" className="secondary-button" onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3 | 4)}>
               {text("prevStepBtn")}
@@ -634,6 +752,15 @@ export function OrderCreatePage({ language }: { language: Language }) {
           )}
         </div>
       </form>
+
+      <IncompleteActionDialog
+        open={leaveConfirmOpen}
+        language={language}
+        actionTitle={text("newOrder")}
+        suggestion={language === "am" ? orderSuggestionAm : orderSuggestionEn}
+        onContinue={() => setLeaveConfirmOpen(false)}
+        onSaveAndLeave={saveWizardAndLeave}
+      />
     </div>
   );
 }

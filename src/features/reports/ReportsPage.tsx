@@ -3,6 +3,7 @@ import { Download, Printer } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useSession } from "../../auth/SessionContext";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar, usePagination } from "../../components/ui/PaginationBar";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
 
@@ -519,6 +520,7 @@ export function ReportsPage({ language }: { language: Language }) {
               <section className="report-section">
                 <div className="report-tables">
                   <ReportTable
+                    language={language}
                     title={text("ordersByCategory")}
                     headers={[text("reportCategory"), text("reportCount")]}
                     rows={operations.ordersByCategory.map((row) => [
@@ -528,6 +530,7 @@ export function ReportsPage({ language }: { language: Language }) {
                     emptyLabel={text("noReportData")}
                   />
                   <ReportTable
+                    language={language}
                     title={text("ordersByStatus")}
                     headers={[text("status"), text("reportCount")]}
                     rows={operations.ordersByStatus.map((row) => [
@@ -545,6 +548,7 @@ export function ReportsPage({ language }: { language: Language }) {
             <section className="report-section">
               <div className="report-tables">
                 <ReportTable
+                    language={language}
                   title={text("productionByFloor")}
                   headers={[text("reportFloor"), text("status"), text("reportCount")]}
                   rows={operations.productionByFloorAndStatus.map((row) => [
@@ -556,6 +560,7 @@ export function ReportsPage({ language }: { language: Language }) {
                 />
                 {operations.outputByFloor && (
                   <ReportTable
+                    language={language}
                     title={text("productionOutputSummary")}
                     headers={[text("reportFloor"), text("goodOutputTotal"), text("scrapOutputTotal")]}
                     rows={operations.outputByFloor.map((row) => [
@@ -574,6 +579,7 @@ export function ReportsPage({ language }: { language: Language }) {
             <section className="report-section">
               {operations.stockSummary && (
                 <ReportTable
+                    language={language}
                   title={text("stockValuationByLocation")}
                   headers={[text("location"), text("reportFloor"), text("reportCount"), text("stockOnHand"), text("lowStock")]}
                   rows={operations.stockSummary.map((row) => [
@@ -590,6 +596,7 @@ export function ReportsPage({ language }: { language: Language }) {
                 <div className="report-tables">
                   {operations.damageSummary && (
                     <ReportTable
+                    language={language}
                       title={text("damageSummaryTitle")}
                       headers={[text("status"), text("reportCount"), text("quantity")]}
                       rows={operations.damageSummary.map((row) => [
@@ -602,6 +609,7 @@ export function ReportsPage({ language }: { language: Language }) {
                   )}
                   {operations.materialVariance && (
                     <ReportTable
+                    language={language}
                       title={text("materialVarianceTitle")}
                       headers={[text("orderNumber"), text("material"), text("plannedQty"), text("actualUsedQty"), text("varianceQty")]}
                       rows={operations.materialVariance.map((row) => [
@@ -649,6 +657,7 @@ export function ReportsPage({ language }: { language: Language }) {
                   )}
                   <div className="report-tables">
                     <ReportTable
+                    language={language}
                       title={text("invoicesIssued")}
                       headers={[text("reportType"), text("reportCount"), text("reportAmount")]}
                       rows={financial.invoicesByKind.map((row) => [
@@ -659,6 +668,7 @@ export function ReportsPage({ language }: { language: Language }) {
                       emptyLabel={text("noReportData")}
                     />
                     <ReportTable
+                    language={language}
                       title={text("paymentsReceived")}
                       headers={[text("paymentMethod"), text("reportCount"), text("reportAmount")]}
                       rows={financial.paymentsByMethod.map((row) => [
@@ -672,6 +682,7 @@ export function ReportsPage({ language }: { language: Language }) {
                   <div className="report-tables">
                     {financial.salesByCategory && (
                       <ReportTable
+                    language={language}
                         title={text("salesByCategory")}
                         headers={[text("reportCategory"), text("reportCount"), text("reportAmount")]}
                         rows={financial.salesByCategory.map((row) => [
@@ -684,6 +695,7 @@ export function ReportsPage({ language }: { language: Language }) {
                     )}
                     {financial.salesByClient && (
                       <ReportTable
+                    language={language}
                         title={text("salesByClient")}
                         headers={[text("client"), text("reportCount"), text("reportAmount")]}
                         rows={financial.salesByClient.map((row) => [
@@ -696,6 +708,7 @@ export function ReportsPage({ language }: { language: Language }) {
                     )}
                     {financial.stockValuation && (
                       <ReportTable
+                    language={language}
                         title={text("stockValuationTitle")}
                         headers={[text("material"), text("stockOnHand"), text("averageUnitCost"), text("totalValue")]}
                         rows={financial.stockValuation.map((row) => [
@@ -728,36 +741,42 @@ function ReportSummary({ label, value }: { label: string; value: string }) {
 }
 
 function ReportTable({
+  language = "en",
   title,
   headers,
   rows,
   emptyLabel,
 }: {
+  language?: Language;
   title: string;
   headers: string[];
   rows: string[][];
   emptyLabel: string;
 }) {
+  const { page, setPage, totalPages, pagedItems } = usePagination(rows, 10, title);
   return (
     <section className="content-card report-table-card">
       <h4>{title}</h4>
       {rows.length === 0 ? (
         <p className="report-empty">{emptyLabel}</p>
       ) : (
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>{headers.map((header) => <th key={header}>{header}</th>)}</tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => (
-                <tr key={`${title}-${index}`}>
-                  {row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>{headers.map((header) => <th key={header}>{header}</th>)}</tr>
+              </thead>
+              <tbody>
+                {pagedItems.map((row, index) => (
+                  <tr key={`${title}-${index}`}>
+                    {row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
+        </>
       )}
     </section>
   );

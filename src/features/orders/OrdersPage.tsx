@@ -1,14 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Columns3, List, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { Columns3, Edit3, Eye, List, Plus, RefreshCw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
+import { formatRemainingCountdown } from "../../components/ui/CountdownAccountabilityWatcher";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar } from "../../components/ui/PaginationBar";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 import { workspaceRoutes } from "../../lib/routes";
 import { formatDateForUser } from "../../lib/dateFormat";
+import { OrderRowModals, type OrderModalMode } from "./OrderRowModals";
 
 type OrderCategory = "PRINTING" | "GARMENT" | "MULTI_ITEM";
 
@@ -44,6 +47,7 @@ const statusOptions = [
   "DEPOSIT_PENDING",
   "DESIGN_QUEUED",
   "DESIGN_IN_PROGRESS",
+  "DESIGN_SUBMITTED",
   "AWAITING_DESIGN_APPROVAL",
   "DESIGN_APPROVED",
   "SAMPLE_PRODUCTION",
@@ -63,6 +67,7 @@ const statusLabelKeys: Record<string, TranslationKey> = {
   DEPOSIT_PENDING: "statusDepositPending",
   DESIGN_QUEUED: "statusDesignQueued",
   DESIGN_IN_PROGRESS: "statusDesignInProgress",
+  DESIGN_SUBMITTED: "statusDesignSubmitted",
   AWAITING_DESIGN_APPROVAL: "statusAwaitingDesignApproval",
   DESIGN_APPROVED: "statusDesignApproved",
   SAMPLE_PRODUCTION: "statusSampleProduction",
@@ -98,11 +103,20 @@ export function OrdersPage({ language }: { language: Language }) {
   const [status, setStatus] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [page, setPage] = useState(1);
+  const [modalOrderId, setModalOrderId] = useState<string | null>(null);
+  const [modalMode, setModalMode] = useState<OrderModalMode>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const text = (key: TranslationKey) => translate(language, key);
   const ordersRoute = workspaceRoutes.find((route) => route.path === "/orders");
   const canCreate = user?.permissions.includes("orders:create") ?? false;
   const canReadClients = user?.permissions.includes("clients:read") ?? false;
   const canReadFinancial = user?.permissions.includes("orders:read:financial") ?? false;
+  const canManageWorkflow = user?.permissions.includes("orders:workflow:manage") ?? false;
+
+  useEffect(() => {
+    const timerId = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timerId);
+  }, []);
 
   const clientsQuery = useQuery({
     queryKey: ["clients", "order-filter"],
@@ -156,7 +170,6 @@ export function OrdersPage({ language }: { language: Language }) {
   const orders = ordersQuery.data?.data ?? [];
   const totalPages = Math.max(1, Math.ceil((ordersQuery.data?.pagination.total ?? 0) / PAGE_SIZE));
 
-  const nowMs = Date.now();
   const isOrderOverdue = (order: OrderRow) =>
     Boolean(
       order.deliveryDeadline &&
@@ -362,48 +375,115 @@ export function OrdersPage({ language }: { language: Language }) {
                       <th>{text("status")}</th>
                       <th>{text("deadline")}</th>
                       {canReadFinancial && <th>{text("total")}</th>}
-                      <th><span className="sr-only">{text("openNavigation")}</span></th>
+                      <th>{text("actions")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {orders.map((order) => (
-                      <tr key={order.id}>
-                        <td>
-                          <Link className="table-primary-link" to={`/orders/${order.id}`}>{order.orderNumber}</Link>
-                          {(order.title || (order.priority && order.priority !== "NORMAL")) && (
+                    {orders.map((order) => {
+                      const isTerminal =
+                        order.status === "DELIVERED_AND_CLOSED" || order.status === "CANCELLED";
+                      const countdown = !isTerminal
+                        ? formatRemainingCountdown(order.deliveryDeadline, nowMs, language)
+                        : null;
+                      return (
+                        <tr key={order.id}>
+                          <td>
+                            <Link className="table-primary-link" to={`/orders/${order.id}`}>{order.orderNumber}</Link>
+                            {(order.title || (order.priority && order.priority !== "NORMAL")) && (
+                              <small className="table-subline">
+                                {order.title ?? ""}
+                                {order.title && order.priority && order.priority !== "NORMAL" ? " · " : ""}
+                                {order.priority && order.priority !== "NORMAL"
+                                  ? text(order.priority === "URGENT" ? "priorityUrgent" : "priorityHigh")
+                                  : ""}
+                              </small>
+                            )}
+                          </td>
+                          <td>
+                            <span>{order.client.name}</span>
                             <small className="table-subline">
-                              {order.title ?? ""}
-                              {order.title && order.priority && order.priority !== "NORMAL" ? " · " : ""}
-                              {order.priority && order.priority !== "NORMAL"
-                                ? text(order.priority === "URGENT" ? "priorityUrgent" : "priorityHigh")
-                                : ""}
+                              {text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}
                             </small>
+                          </td>
+                          <td>
+                            <StatusBadge
+                              label={statusLabelKeys[order.status] ? text(statusLabelKeys[order.status]) : order.status.replace(/_/g, " ")}
+                            />
+                          </td>
+                          <td className={isOrderOverdue(order) ? "kanban-overdue" : ""}>
+                            <span>
+                              {order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}
+                            </span>
+                            {countdown && (
+                              <small className={`table-subline countdown-pill ${countdown.overdue ? "overdue" : ""}`}>
+                                {countdown.overdue ? countdown.text : `${text("countdownRemainingLabel")}: ${countdown.text}`}
+                              </small>
+                            )}
+                          </td>
+                          {canReadFinancial && (
+                            <td>{order.totalAmount ? `${order.totalAmount} ETB` : "—"}</td>
                           )}
-                        </td>
-                        <td>
-                          <span>{order.client.name}</span>
-                          <small className="table-subline">
-                            {text(order.category === "PRINTING" ? "printing" : order.category === "GARMENT" ? "garmentCategory" : "multiItem")}
-                          </small>
-                        </td>
-                        <td>
-                          <StatusBadge
-                            label={statusLabelKeys[order.status] ? text(statusLabelKeys[order.status]) : order.status.replace(/_/g, " ")}
-                          />
-                        </td>
-                        <td className={isOrderOverdue(order) ? "kanban-overdue" : ""}>
-                          {order.deliveryDeadline ? formatDateForUser(order.deliveryDeadline, language, user?.preferences.calendarMode ?? "GREGORIAN") : "—"}
-                        </td>
-                        {canReadFinancial && (
-                          <td>{order.totalAmount ? `${order.totalAmount} ETB` : "—"}</td>
-                        )}
-                        <td>
-                          <Link className="icon-link" to={`/orders/${order.id}`} aria-label={`${order.orderNumber} details`}>
-                            <ArrowUpRight size={17} />
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
+                          <td>
+                            <div className="user-icon-actions">
+                              <button
+                                type="button"
+                                className="secondary-button user-icon-btn"
+                                title={text("viewOrderDetails")}
+                                aria-label={text("viewOrderDetails")}
+                                onClick={() => {
+                                  setModalOrderId(order.id);
+                                  setModalMode("view");
+                                }}
+                              >
+                                <Eye size={15} />
+                              </button>
+                              {canCreate && order.status === "PENDING_REVIEW" && (
+                                <button
+                                  type="button"
+                                  className="secondary-button user-icon-btn"
+                                  title={text("editJobOrder")}
+                                  aria-label={text("editJobOrder")}
+                                  onClick={() => {
+                                    setModalOrderId(order.id);
+                                    setModalMode("edit");
+                                  }}
+                                >
+                                  <Edit3 size={15} />
+                                </button>
+                              )}
+                              {!isTerminal && (
+                                <button
+                                  type="button"
+                                  className="secondary-button user-icon-btn"
+                                  title={text("updateOrderStatus")}
+                                  aria-label={text("updateOrderStatus")}
+                                  onClick={() => {
+                                    setModalOrderId(order.id);
+                                    setModalMode("update");
+                                  }}
+                                >
+                                  <RefreshCw size={15} />
+                                </button>
+                              )}
+                              {canManageWorkflow && !isTerminal && (
+                                <button
+                                  type="button"
+                                  className="secondary-button user-icon-btn danger-outline-btn"
+                                  title={text("cancelJobOrder")}
+                                  aria-label={text("cancelJobOrder")}
+                                  onClick={() => {
+                                    setModalOrderId(order.id);
+                                    setModalMode("cancel");
+                                  }}
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -431,35 +511,24 @@ export function OrdersPage({ language }: { language: Language }) {
                 ))}
               </div>
 
-              {totalPages > 1 && (
-                <div className="pagination-row">
-                  <span>{text("pageOf").replace("{page}", String(page)).replace("{total}", String(totalPages))}</span>
-                  <div>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      disabled={page <= 1}
-                      onClick={() => setPage((current) => Math.max(1, current - 1))}
-                    >
-                      <ChevronLeft size={15} />{text("previous")}
-                    </button>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      disabled={page >= totalPages}
-                      onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-                    >
-                      {text("next")}<ChevronRight size={15} />
-                    </button>
-                  </div>
-                </div>
-              )}
+              <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
             </>
           )
         ) : (
           <p className="state-message">{overdueOnly ? text("noOverdueOrders") : text("noOrders")}</p>
         )}
       </section>
+
+      <OrderRowModals
+        orderId={modalOrderId}
+        mode={modalMode}
+        language={language}
+        statusLabelKeys={statusLabelKeys}
+        onClose={() => {
+          setModalMode(null);
+          setModalOrderId(null);
+        }}
+      />
     </div>
   );
 }

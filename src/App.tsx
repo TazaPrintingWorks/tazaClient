@@ -4,6 +4,7 @@ import { LockKeyhole } from "lucide-react";
 import { useSession } from "./auth/SessionContext";
 import { WorkspaceLayout } from "./components/layout/WorkspaceLayout";
 import { ToastViewport } from "./components/ui/ToastProvider";
+import { UnsavedGuardProvider } from "./components/ui/UnsavedGuardContext";
 import { SignInPage } from "./features/auth/SignInPage";
 import { ClientDetailPage } from "./features/clients/ClientDetailPage";
 import { ClientsPage } from "./features/clients/ClientsPage";
@@ -22,7 +23,6 @@ import { FloorInventoryPageRoute, InventoryManagementPage } from "./features/inv
 import {
   FloorTicketsPage,
   OutputLoggerPage,
-  ProductionTicketPage,
 } from "./features/production/ProductionPages";
 import {
   DashboardPage,
@@ -109,9 +109,13 @@ function getRoutePage(
     case "/design-queue":
       return <DesignQueuePage language={language} />;
     case "/floor-tickets":
-      return <FloorTicketsPage language={language} />;
+      return <FloorTicketsPage language={language} section="queue" />;
     case "/floor-tickets/:ticketId":
-      return <ProductionTicketPage language={language} />;
+      return <FloorTicketsPage language={language} section="queue" />;
+    case "/floor-in-production":
+      return <FloorTicketsPage language={language} section="in-production" />;
+    case "/floor-completed":
+      return <FloorTicketsPage language={language} section="completed" />;
     case "/output-logger":
       return <OutputLoggerPage language={language} />;
     case "/inventory":
@@ -165,7 +169,8 @@ export default function App() {
   ]);
 
   return (
-    <div lang={language} className={language === "am" ? "app app-am" : "app"}>
+    <UnsavedGuardProvider language={language}>
+      <div lang={language} className={language === "am" ? "app app-am" : "app"}>
       <Routes>
         <Route path="/login" element={<LoginRoute language={language} onChangeLanguage={setLanguage} />} />
         <Route path="/" element={<Navigate to="/login" replace />} />
@@ -187,6 +192,7 @@ export default function App() {
         <Route path="*" element={<NotFoundPage language={language} />} />
       </Routes>
       <ToastViewport language={language} />
-    </div>
+      </div>
+    </UnsavedGuardProvider>
   );
 }

@@ -228,7 +228,7 @@ export function DashboardPage({ language }: { language: Language }) {
                         ? text("actionDesignUploadHint")
                         : text("actionWaitingClient");
                     return (
-                      <Link className="dashboard-role-list-item" to={`/orders/${order.id}`} key={order.id}>
+                      <Link className="dashboard-role-list-item" to="/design-queue" key={order.id}>
                         <span>
                           <strong>{order.orderNumber} · {order.clientName}</strong>
                           <small>{actionHint} · {text("approvalRevision")} {order.designRevisions + 1}</small>
@@ -262,7 +262,7 @@ export function DashboardPage({ language }: { language: Language }) {
               {summary.roleData.floor.tickets.length ? (
                 <div className="dashboard-role-list">
                   {summary.roleData.floor.tickets.map((ticket) => (
-                    <Link className="dashboard-role-list-item" to={`/floor-tickets/${ticket.id}`} key={ticket.id}>
+                    <Link className="dashboard-role-list-item" to={`/floor-tickets?ticketId=${encodeURIComponent(ticket.id)}`} key={ticket.id}>
                       <span>
                         <strong>{ticket.orderNumber} · {ticket.description}</strong>
                         <small>
@@ -316,12 +316,6 @@ export function DashboardPage({ language }: { language: Language }) {
               </div>
               <div className="dashboard-shortcut-row">
                 <Link className="secondary-button" to="/users">{text("openUsersLabel")} <ArrowUpRight size={15} /></Link>
-                {user?.permissions.includes("audit:read") && (
-                  <Link className="secondary-button" to="/audit-log">{text("openAuditLabel")}</Link>
-                )}
-                {user?.permissions.includes("settings:read") && (
-                  <Link className="secondary-button" to="/settings">{text("openSettingsLabel")}</Link>
-                )}
               </div>
             </section>
           )}
@@ -341,7 +335,7 @@ export function DashboardPage({ language }: { language: Language }) {
                 {summary.roleData.operations.tickets.length ? (
                   <div className="dashboard-role-list">
                     {summary.roleData.operations.tickets.map((ticket) => (
-                      <Link className="dashboard-role-list-item" to={`/floor-tickets/${ticket.id}`} key={ticket.id}>
+                      <Link className="dashboard-role-list-item" to={`/floor-tickets?ticketId=${encodeURIComponent(ticket.id)}`} key={ticket.id}>
                         <span>
                           <strong>{ticket.orderNumber} · {ticket.clientName}</strong>
                           <small>{ticket.description} · {ticket.floorScope}</small>
@@ -380,14 +374,6 @@ export function DashboardPage({ language }: { language: Language }) {
                   ) : (
                     <p className="dashboard-empty-inline"><CheckCircle2 size={16} /> {text("noAttentionItems")}</p>
                   )}
-                  <div className="dashboard-shortcut-row">
-                    {user?.permissions.includes("inventory:read") && (
-                      <Link className="secondary-button" to="/inventory">{text("openInventoryLabel")}</Link>
-                    )}
-                    {user?.permissions.includes("orders:read") && (
-                      <Link className="secondary-button" to="/orders">{text("orders")}</Link>
-                    )}
-                  </div>
                 </section>
               )}
             </div>
@@ -462,11 +448,6 @@ export function DashboardPage({ language }: { language: Language }) {
               )}
             </div>
           )}
-
-          <div className="dashboard-footnote">
-            <span>{summary.scope === "MANAGEMENT" ? text("managerDashboardNotice") : summary.scope === "OPERATIONS" ? text("operationsDashboardNotice") : text("roleDashboardNotice")}</span>
-            <small>{text("generatedAt")}: {formatDateForUser(summary.generatedAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "time")}</small>
-          </div>
         </>
       ) : null}
     </div>

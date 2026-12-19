@@ -1,5 +1,6 @@
 import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar, usePagination } from "../../components/ui/PaginationBar";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
@@ -40,6 +41,7 @@ export function AuditLogPage({ language }: { language: Language }) {
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
   const entries = auditQuery.data?.pages.flatMap((page) => page.data) ?? [];
+  const { page, setPage, totalPages, pagedItems: pagedEntries } = usePagination(entries, 12, appliedSearch);
   const errorMessage = auditQuery.error instanceof ApiError
     ? auditQuery.error.message
     : auditQuery.error
@@ -101,7 +103,7 @@ export function AuditLogPage({ language }: { language: Language }) {
                 </tr>
               </thead>
               <tbody>
-                {entries.map((entry) => (
+                {pagedEntries.map((entry) => (
                   <tr key={entry.id}>
                     <td>{formatDateForUser(entry.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</td>
                     <td>{entry.actorName}</td>
@@ -116,7 +118,7 @@ export function AuditLogPage({ language }: { language: Language }) {
             </table>
           </div>
           <div className="mobile-summary-list">
-            {entries.map((entry) => (
+            {pagedEntries.map((entry) => (
               <article className="mobile-summary-card" key={`mobile-audit-${entry.id}`}>
                 <div className="mobile-summary-top">
                   <strong>{entry.entityType}</strong>
@@ -130,6 +132,7 @@ export function AuditLogPage({ language }: { language: Language }) {
               </article>
             ))}
           </div>
+          <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
           {auditQuery.hasNextPage && (
             <div className="audit-load-more">
               <button

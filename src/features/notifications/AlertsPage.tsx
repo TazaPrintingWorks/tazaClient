@@ -1,5 +1,5 @@
 import { AccountSectionTabs } from "../../components/layout/AccountSectionTabs";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, CheckCheck, Clock3, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -30,6 +30,17 @@ export function AlertsPage({ language }: { language: Language }) {
     staleTime: 15_000,
     refetchInterval: 60_000,
   });
+
+  const acknowledgedOnVisitRef = useRef(false);
+  useEffect(() => {
+    if (!notificationsQuery.data || acknowledgedOnVisitRef.current || !user?.id) return;
+    acknowledgedOnVisitRef.current = true;
+    void apiClient.request("/notifications/acknowledge-visible", { method: "POST" })
+      .then(async () => {
+        await queryClient.invalidateQueries({ queryKey: ["notifications", user.id] });
+      })
+      .catch(() => { acknowledgedOnVisitRef.current = false; });
+  }, [notificationsQuery.data, queryClient, user?.id]);
 
   const notifications = notificationsQuery.data?.data ?? [];
   const unreadCount = notificationsQuery.data?.unreadCount ?? 0;
@@ -97,7 +108,12 @@ export function AlertsPage({ language }: { language: Language }) {
   /** Accepts only same-origin application paths stored by the server. */
   function safeNotificationLink(notification: UserNotification): string {
     const link = notification.link ?? "/alerts";
-    return link.startsWith("/") && !link.startsWith("//") ? link : "/alerts";
+    if (!link.startsWith("/") || link.startsWith("//")) return "/alerts";
+    const match = /^\/floor-tickets\/([^/?#]+)$/.exec(link.split("?")[0] ?? "");
+    if (match) {
+      return `/floor-tickets?ticketId=${encodeURIComponent(match[1])}`;
+    }
+    return link;
   }
 
   /** Formats dates consistently with the Addis Ababa operating timezone. */

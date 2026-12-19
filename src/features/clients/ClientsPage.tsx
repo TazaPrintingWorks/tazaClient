@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Plus, Search, Upload, UserRound } from "lucide-react";
+import { Plus, Search, Upload, UserRound } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
 import { ActionDrawer } from "../../components/ui/ActionDrawer";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar } from "../../components/ui/PaginationBar";
 import { showSuccessToast } from "../../components/ui/ToastProvider";
 import { ApiError, apiClient } from "../../lib/api";
 import { translate, type Language } from "../../lib/translations";
@@ -439,17 +440,7 @@ export function ClientsPage({ language }: { language: Language }) {
                 </Link>
               ))}
             </div>
-            <div className="pagination-row">
-              <span>{text("pageOf").replace("{page}", String(page)).replace("{total}", String(totalPages))}</span>
-              <div>
-                <button className="secondary-button" type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
-                  <ChevronLeft size={15} />{text("previous")}
-                </button>
-                <button className="secondary-button" type="button" disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>
-                  {text("next")}<ChevronRight size={15} />
-                </button>
-              </div>
-            </div>
+            <PaginationBar language={language} page={page} totalPages={totalPages} onPageChange={setPage} />
           </>
         ) : (
           <p className="state-message">{text("noClients")}</p>

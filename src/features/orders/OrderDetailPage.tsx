@@ -6,21 +6,24 @@ import {
   CheckCircle2,
   Clock3,
   Copy,
-  Download,
-  FileImage,
   Link2,
   Pencil,
   Printer,
+  ShieldAlert,
   UserRound,
 } from "lucide-react";
 import { useSession } from "../../auth/SessionContext";
 import { ActionDrawer } from "../../components/ui/ActionDrawer";
 import { BlockerNotice } from "../../components/ui/BlockerNotice";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { IncompleteActionDialog } from "../../components/ui/IncompleteActionDialog";
 import { NextActionCard } from "../../components/ui/NextActionCard";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { PaginationBar, usePagination } from "../../components/ui/PaginationBar";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { showSuccessToast } from "../../components/ui/ToastProvider";
+import { loadActionDraft, removeActionDraft, saveActionDraft } from "../../lib/actionDraftStore";
+import { speakActionAlert } from "../../lib/alertAudio";
 import { ApiError, apiClient, type AssignableDesigner, type OrderWorkflowAction, type OrderWorkflowSnapshot } from "../../lib/api";
 import { translate, type Language, type TranslationKey } from "../../lib/translations";
 import { formatDateForUser } from "../../lib/dateFormat";
@@ -92,6 +95,9 @@ interface OrderDetail {
   paymentStatus?: string;
   paymentTerms?: string;
   depositGate?: string;
+  paymentHold?: boolean;
+  paymentHoldReason?: string | null;
+  financeReceivedAt?: string | null;
 }
 
 interface ProductionTicketSummary {
@@ -298,6 +304,7 @@ const lifecycleStatuses = [
   "DEPOSIT_PENDING",
   "DESIGN_QUEUED",
   "DESIGN_IN_PROGRESS",
+  "DESIGN_SUBMITTED",
   "AWAITING_DESIGN_APPROVAL",
   "DESIGN_APPROVED",
   "SAMPLE_PRODUCTION",
@@ -315,6 +322,7 @@ const statusTranslationKeys: Record<string, TranslationKey> = {
   DEPOSIT_PENDING: "statusDepositPending",
   DESIGN_QUEUED: "statusDesignQueued",
   DESIGN_IN_PROGRESS: "statusDesignInProgress",
+  DESIGN_SUBMITTED: "statusDesignSubmitted",
   AWAITING_DESIGN_APPROVAL: "statusAwaitingDesignApproval",
   DESIGN_APPROVED: "statusDesignApproved",
   SAMPLE_PRODUCTION: "statusSampleProduction",
@@ -388,7 +396,7 @@ function ownerKeyForStatus(status: string, category: string): TranslationKey {
   if (status === "DESIGN_QUEUED" || status === "DESIGN_IN_PROGRESS") {
     return "resolverDesigner";
   }
-  if (status === "AWAITING_DESIGN_APPROVAL" || status === "AWAITING_SAMPLE_APPROVAL" || status === "DESIGN_APPROVED" || status === "ON_HOLD") {
+  if (status === "DESIGN_SUBMITTED" || status === "AWAITING_DESIGN_APPROVAL" || status === "AWAITING_SAMPLE_APPROVAL" || status === "DESIGN_APPROVED" || status === "ON_HOLD") {
     return "resolverManager";
   }
   if (status === "SAMPLE_APPROVED") {
@@ -414,77 +422,6 @@ const approvalDecisionTranslationKeys: Record<NonNullable<OrderApproval["decisio
   REJECTED: "approvalRejected",
 };
 
-function formatFileSize(sizeBytes: number) {
-  if (sizeBytes < 1024 * 1024) return `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
-  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function PrivateFileCard({ file, language }: { file: OrderFileMetadata; language: Language }) {
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const text = (key: TranslationKey) => translate(language, key);
-  const previewQuery = useQuery({
-    queryKey: ["order-file-preview", file.id],
-    queryFn: () => apiClient.requestBlob(file.thumbnailUrl!),
-    enabled: Boolean(file.thumbnailUrl),
-  });
-  const downloadMutation = useMutation({
-    mutationFn: async () => {
-      const blob = await apiClient.requestBlob(file.downloadUrl);
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = file.originalName;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-    },
-  });
-
-  useEffect(() => {
-    if (!previewQuery.data) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(previewQuery.data);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [previewQuery.data]);
-
-  const downloadError = downloadMutation.error instanceof ApiError
-    ? downloadMutation.error.message
-    : downloadMutation.error instanceof Error
-      ? downloadMutation.error.message
-      : null;
-
-  return (
-    <article className="design-file-card">
-      {previewUrl ? (
-        <img className="design-file-preview" src={previewUrl} alt={file.originalName} />
-      ) : (
-        <div className="design-file-placeholder" aria-hidden="true"><FileImage size={24} /></div>
-      )}
-      <div className="design-file-copy">
-        <strong title={file.originalName}>{file.originalName}</strong>
-        <small>{file.kind.replace(/_/g, " ")} · {text("fileVersion")} {file.version} · {formatFileSize(file.sizeBytes)}</small>
-        {file.lockedAt && <small className="design-file-locked">{text("approvalApproved")}</small>}
-        {previewQuery.error && <small className="field-error">{text("loadFailed")}</small>}
-      </div>
-      <button
-        className="secondary-button design-file-download"
-        type="button"
-        onClick={() => downloadMutation.mutate()}
-        aria-label={text("downloadFile")}
-        title={text("downloadFile")}
-        disabled={downloadMutation.isPending}
-      >
-        <Download size={16} />
-      </button>
-      {downloadError && <p className="field-error design-file-error" role="alert">{downloadError}</p>}
-    </article>
-  );
-}
-
 export function OrderDetailPage({ language }: { language: Language }) {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -503,6 +440,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
   const [clientMaterialQty, setClientMaterialQty] = useState("");
   const [clientMaterialUnit, setClientMaterialUnit] = useState("");
   const [clientMaterialNotes, setClientMaterialNotes] = useState("");
+  const [printingMaterialReceipt, setPrintingMaterialReceipt] = useState<ClientMaterialReceiptItem | null>(null);
   const [actionNotes, setActionNotes] = useState("");
   const [selectedDesignerId, setSelectedDesignerId] = useState("");
   const [selectedLinkedOrderId, setSelectedLinkedOrderId] = useState("");
@@ -510,11 +448,14 @@ export function OrderDetailPage({ language }: { language: Language }) {
   const [approvalClientContact, setApprovalClientContact] = useState("");
   const [approvalDecision, setApprovalDecision] = useState("");
   const [reopenDesign, setReopenDesign] = useState(false);
-  const [selectedAttachmentIds, setSelectedAttachmentIds] = useState<string[]>([]);
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const [sourceFile, setSourceFile] = useState<File | null>(null);
-  const [approvalEvidenceFile, setApprovalEvidenceFile] = useState<File | null>(null);
+  const [returnToDesignQueue, setReturnToDesignQueue] = useState(true);
+  const [massQty, setMassQty] = useState("");
+  const [massDueDateTime, setMassDueDateTime] = useState("");
+  const [massUrgency, setMassUrgency] = useState<"LOW" | "MEDIUM" | "HIGH" | "EMERGENCY">("MEDIUM");
+  const [massMaterialSource, setMassMaterialSource] = useState<"COMPANY_STOCK" | "CUSTOMER_SUPPLIED">("COMPANY_STOCK");
   const [activeOrderTab, setActiveOrderTab] = useState<OrderDetailTab>("overview");
+  const [actionDraftRestored, setActionDraftRestored] = useState(false);
+  const [actionLeaveConfirmOpen, setActionLeaveConfirmOpen] = useState(false);
   const orderTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const text = (key: TranslationKey) => translate(language, key);
 
@@ -522,7 +463,6 @@ export function OrderDetailPage({ language }: { language: Language }) {
     setSelectedAction(null);
     setConfirmOpen(false);
     setQuotationOpen(false);
-    setEditDraftOpen(false);
     setDraftMessage("");
     setActiveOrderTab("overview");
   }, [id]);
@@ -534,7 +474,6 @@ export function OrderDetailPage({ language }: { language: Language }) {
   });
 
   const order = orderQuery.data?.data;
-  const designFiles = order?.designFiles ?? [];
   const approvals = order?.approvals ?? [];
   const productionTickets = orderQuery.data?.productionTickets ?? [];
   const workflow = orderQuery.data?.workflow;
@@ -548,7 +487,16 @@ export function OrderDetailPage({ language }: { language: Language }) {
 
   const canManageLinks = user?.permissions.includes("orders:workflow:manage") ?? false;
   const canCreateOrders = user?.permissions.includes("orders:create") ?? false;
-  const canReadQuotation = order?.totalAmount !== undefined;
+  const canReadQuotation = order?.totalAmount !== undefined &&
+    (user?.permissions.includes("orders:read") ?? false) &&
+    (user?.permissions.includes("orders:read:financial") ?? false);
+  const quotationQuery = useQuery({
+    queryKey: ["order-quotation", id],
+    queryFn: () => apiClient.request<{ data: QuotationDetails }>(
+      `/orders/${encodeURIComponent(id)}/quotation`,
+    ),
+    enabled: Boolean(id) && quotationOpen && canReadQuotation,
+  });
   const canReadProduction = user?.permissions.includes("production:read") ?? false;
   const canAccessBilling = (user?.permissions.includes("billing:read") ?? false) && canReadQuotation;
   const orderBillingQuery = useQuery({
@@ -556,11 +504,9 @@ export function OrderDetailPage({ language }: { language: Language }) {
     queryFn: () => apiClient.request<{ data: OrderBillingSummary }>("/billing/overview"),
     enabled: Boolean(id) && canAccessBilling && activeOrderTab === "billing",
   });
-  const quotationQuery = useQuery({
-    queryKey: ["order-quotation", id],
-    queryFn: () => apiClient.request<{ data: QuotationDetails }>(`/orders/${encodeURIComponent(id)}/quotation`),
-    enabled: Boolean(id) && quotationOpen && canReadQuotation,
-  });
+  const historyPagination = usePagination(orderQuery.data?.timeline ?? [], 10, `${id}-${activeOrderTab}`);
+
+
   const duplicateMutation = useMutation({
     mutationFn: () => apiClient.request<{ data: { id: string } }>(`/orders/${encodeURIComponent(id)}/duplicate`, {
       method: "POST",
@@ -570,11 +516,14 @@ export function OrderDetailPage({ language }: { language: Language }) {
       navigate(`/orders/${encodeURIComponent(result.data.id)}`);
     },
   });
+  const isRestrictedOperatorOrDesigner = ["PRINT_OPERATOR", "GARMENT_OPERATOR", "DESIGNER"].includes(user?.role ?? "");
   const canReadClientMaterials =
-    (user?.permissions.includes("orders:read") ?? false) ||
-    (user?.permissions.includes("production:read") ?? false);
+    !isRestrictedOperatorOrDesigner &&
+    ((user?.permissions.includes("orders:read") ?? false) ||
+      (user?.permissions.includes("production:read") ?? false));
   const canRecordClientMaterials =
     (user?.permissions.includes("orders:workflow:manage") ?? false) ||
+    (user?.role === "ACCOUNTANT" && (user?.permissions.includes("billing:manage") ?? false)) ||
     ((user?.role === "PRINT_LEAD" || user?.role === "GARMENT_LEAD") &&
       (user?.permissions.includes("floor-inventory:read") ?? false));
   const clientMaterialsQuery = useQuery({
@@ -615,15 +564,14 @@ export function OrderDetailPage({ language }: { language: Language }) {
       }),
     }),
     onSuccess: async () => {
-      showSuccessToast(text("toastWorkflowUpdated"));
+      setEditDraftOpen(false);
+      setDraftMessage(text("draftUpdated"));
+      showSuccessToast(text("draftUpdated"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order", id] }),
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
         queryClient.invalidateQueries({ queryKey: ["order-quotation", id] }),
       ]);
-      setEditDraftOpen(false);
-      setDraftMessage(text("draftUpdated"));
-      showSuccessToast(text("draftUpdated"));
     },
   });
   const canLinkDepartmentOrders = order?.category === "PRINTING" || order?.category === "GARMENT";
@@ -640,7 +588,9 @@ export function OrderDetailPage({ language }: { language: Language }) {
       `/orders/${encodeURIComponent(id)}/links`,
       { method: "POST", body: JSON.stringify({ linkedOrderId }) },
     ),
-    onSuccess: async () => {
+    onSuccess: async (_data, completedAction) => {
+      removeActionDraft(user?.id, `order-action:${id}:${completedAction}`);
+      setActionDraftRestored(false);
       showSuccessToast(text("toastWorkflowUpdated"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order", id] }),
@@ -662,14 +612,26 @@ export function OrderDetailPage({ language }: { language: Language }) {
         ...(action === "record_sample_decision" && approvalDecision === "CHANGES_REQUESTED" && reopenDesign
           ? { reopenDesign: true }
           : {}),
-        ...(selectedAttachmentIds.length ? { attachmentIds: selectedAttachmentIds } : {}),
+        ...(action === "record_design_decision" && approvalDecision === "REJECTED"
+          ? { returnToDesignQueue }
+          : {}),
+        ...(action === "prepare_mass_tickets"
+          ? {
+              ...(massQty.trim() && order?.lines.length === 1 ? { massProductionQuantity: massQty.trim() } : {}),
+              ...(massDueDateTime ? { dueDateTime: new Date(massDueDateTime).toISOString() } : {}),
+              urgencyLevel: massUrgency,
+              materialSource: massMaterialSource,
+            }
+          : {}),
       };
       return apiClient.request<WorkflowActionResponse>(
         `/orders/${encodeURIComponent(id)}/actions/${action}`,
         { method: "POST", body: JSON.stringify(body) },
       );
     },
-    onSuccess: async () => {
+    onSuccess: async (_data, completedAction) => {
+      removeActionDraft(user?.id, `order-action:${id}:${completedAction}`);
+      setActionDraftRestored(false);
       showSuccessToast(text("toastWorkflowUpdated"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order", id] }),
@@ -687,42 +649,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
       setApprovalClientContact("");
       setApprovalDecision("");
       setReopenDesign(false);
-      setSelectedAttachmentIds([]);
-    },
-  });
-
-  const uploadMutation = useMutation({
-    mutationFn: async ({ kind, file }: { kind: "PROOF" | "SOURCE" | "APPROVAL_ATTACHMENT"; file: File }) => {
-      const mimeType = file.type || (
-        file.name.toLowerCase().endsWith(".pdf")
-          ? "application/pdf"
-          : /\.(jpe?g)$/i.test(file.name)
-            ? "image/jpeg"
-            : /\.png$/i.test(file.name)
-              ? "image/png"
-              : "application/octet-stream"
-      );
-      return apiClient.request<{ data: OrderFileMetadata }>(
-        `/design/orders/${encodeURIComponent(id)}/files/${kind}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": mimeType,
-            "X-File-Name": encodeURIComponent(file.name),
-          },
-          body: file,
-        },
-      );
-    },
-    onSuccess: async (_result, variables) => {
-      showSuccessToast(text("toastWorkflowUpdated"));
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["order", id] }),
-        queryClient.invalidateQueries({ queryKey: ["design-queue"] }),
-      ]);
-      if (variables.kind === "PROOF") setProofFile(null);
-      if (variables.kind === "SOURCE") setSourceFile(null);
-      if (variables.kind === "APPROVAL_ATTACHMENT") setApprovalEvidenceFile(null);
+      setReturnToDesignQueue(true);
     },
   });
 
@@ -767,17 +694,110 @@ export function OrderDetailPage({ language }: { language: Language }) {
     actionMutation.mutate(selectedAction);
   }
 
+  interface WorkflowDraftData {
+    actionNotes: string;
+    selectedDesignerId: string;
+    approvalChannel: string;
+    approvalClientContact: string;
+    approvalDecision: string;
+    reopenDesign: boolean;
+  }
+
   function openAction(action: OrderWorkflowAction) {
+    const saved = loadActionDraft<WorkflowDraftData>(user?.id, `order-action:${id}:${action}`);
     setSelectedAction(action);
     setConfirmOpen(false);
-    setActionNotes("");
-    setSelectedDesignerId("");
-    setApprovalChannel("");
-    setApprovalClientContact("");
-    setApprovalDecision("");
-    setReopenDesign(false);
-    setSelectedAttachmentIds([]);
+    setActionLeaveConfirmOpen(false);
+    if (saved) {
+      setActionNotes(saved.data.actionNotes ?? "");
+      setSelectedDesignerId(saved.data.selectedDesignerId ?? "");
+      setApprovalChannel(saved.data.approvalChannel ?? "");
+      setApprovalClientContact(saved.data.approvalClientContact ?? "");
+      setApprovalDecision(saved.data.approvalDecision ?? "");
+      setReopenDesign(Boolean(saved.data.reopenDesign));
+      setActionDraftRestored(true);
+      speakActionAlert(text("incompleteActionRestored"), language);
+    } else {
+      setActionNotes("");
+      setSelectedDesignerId("");
+      setApprovalChannel("");
+      setApprovalClientContact("");
+      setApprovalDecision("");
+      setReopenDesign(false);
+      setActionDraftRestored(false);
+    }
+    setReturnToDesignQueue(true);
+    setMassQty(order?.lines[0]?.quantity ?? "");
+    setMassDueDateTime(
+      order?.deliveryDeadline
+        ? new Date(order.deliveryDeadline).toISOString().slice(0, 16)
+        : "",
+    );
+    setMassUrgency("MEDIUM");
+    setMassMaterialSource("COMPANY_STOCK");
     actionMutation.reset();
+  }
+
+  function updateDraftLine(index: number, patch: Partial<DraftLineEdit>) {
+    setDraftLines((current) => current.map((line, lineIndex) => {
+      if (lineIndex !== index) return line;
+      const next = { ...line, ...patch };
+      if (patch.quantity !== undefined || patch.unitPrice !== undefined) {
+        const subtotal = Math.max(0, Number(next.quantity || 0)) * Math.max(0, Number(next.unitPrice || 0));
+        next.subtotalAmount = subtotal.toFixed(2);
+        const oldSubtotal = Math.max(0, Number(line.subtotalAmount || 0));
+        if (oldSubtotal > 0 && Number(line.vatAmount) > 0) {
+          next.vatAmount = (subtotal * (Number(line.vatAmount) / oldSubtotal)).toFixed(2);
+        }
+        if (oldSubtotal > 0 && Number(line.withholdingTaxAmount) > 0) {
+          next.withholdingTaxAmount = (subtotal * (Number(line.withholdingTaxAmount) / oldSubtotal)).toFixed(2);
+        }
+      }
+      return next;
+    }));
+  }
+
+  const isActionDrawerDirty = Boolean(
+    actionNotes.trim() ||
+    selectedDesignerId ||
+    approvalChannel ||
+    approvalClientContact.trim() ||
+    approvalDecision,
+  );
+
+  function requestCloseActionDrawer() {
+    if (selectedAction && isActionDrawerDirty) {
+      setActionLeaveConfirmOpen(true);
+      return;
+    }
+    setSelectedAction(null);
+    setActionDraftRestored(false);
+  }
+
+  function saveWorkflowActionDraftAndClose() {
+    if (!selectedAction || !order) return;
+    const label = text(actionTranslationKeys[selectedAction]);
+    saveActionDraft<WorkflowDraftData>(user?.id, {
+      id: `order-action:${id}:${selectedAction}`,
+      kind: "ORDER_WORKFLOW",
+      title: `${order.orderNumber} · ${label}`,
+      route: `/orders/${id}`,
+      suggestionEn: `Reopen "${label}" on ${order.orderNumber} to finish and submit your saved inputs.`,
+      suggestionAm: `በ${order.orderNumber} ላይ የተቀመጠውን "${label}" እርምጃ ለማጠናቀቅ እንደገና ይክፈቱ።`,
+      data: {
+        actionNotes,
+        selectedDesignerId,
+        approvalChannel,
+        approvalClientContact,
+        approvalDecision,
+        reopenDesign,
+      },
+    });
+    setActionLeaveConfirmOpen(false);
+    setSelectedAction(null);
+    setActionDraftRestored(false);
+    showSuccessToast(text("incompleteActionSavedToast"));
+    speakActionAlert(text("incompleteActionSavedToast"), language);
   }
 
   function submitOrderLink(event: FormEvent<HTMLFormElement>) {
@@ -821,14 +841,6 @@ export function OrderDetailPage({ language }: { language: Language }) {
     { id: "history", label: text("tabHistoryLabel") },
   ];
 
-  const canUploadDesignFiles = canAccessDesign && order.status === "DESIGN_IN_PROGRESS";
-  const canUploadApprovalEvidence = canAccessDesign &&
-    (order.status === "AWAITING_DESIGN_APPROVAL" || order.status === "AWAITING_SAMPLE_APPROVAL");
-  const uploadError = uploadMutation.error instanceof ApiError
-    ? uploadMutation.error.message
-    : uploadMutation.error instanceof Error
-      ? uploadMutation.error.message
-      : null;
 
   const forwardActions = workflow.availableActions.filter(
     (option) => option.action !== "hold" && option.action !== "cancel" && option.action !== "skip_sample",
@@ -1218,6 +1230,13 @@ export function OrderDetailPage({ language }: { language: Language }) {
                           {entry.conditionNotes && <small>{entry.conditionNotes}</small>}
                           <small>{entry.receivedBy.fullName} · {formatDateForUser(entry.receivedAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
                         </div>
+                        <button
+                          type="button"
+                          className="secondary-button compact-btn"
+                          onClick={() => setPrintingMaterialReceipt(entry)}
+                        >
+                          <Printer size={13} /> {text("printReceiptVoucherBtn")}
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -1232,65 +1251,18 @@ export function OrderDetailPage({ language }: { language: Language }) {
         {canAccessDesign && activeOrderTab === "design" && (
           <div className="page-stack">
             <section className="content-card design-files-section">
-              <div className="card-heading">
-                <div>
-                  <h3>{text("proofFiles")}</h3>
-                  <p>{text("designRevisions")}: {order.designRevisions} · {text("sampleRevisions")}: {order.sampleRevisions}</p>
-                </div>
+              <div className="card-heading"><div><h3>{text("designHandoffTitle")}</h3><p>{text("designHandoffHelper")}</p></div></div>
+              {order.status === "DESIGN_IN_PROGRESS" && user?.role === "DESIGNER" && (
+                <Link className="primary-button" to="/design-queue">{text("openDesignQueue")}</Link>
+              )}
+              {order.status === "DESIGN_SUBMITTED" && (user?.role === "FIRST_MANAGER" || user?.role === "SECOND_MANAGER") && (
+                <p className="approval-warning">{text("designSubmittedManagerReview")}</p>
+              )}
+              <div className="design-handoff-facts">
+                <span>{text("status")}: <strong>{text(statusTranslationKeys[order.status] ?? "status")}</strong></span>
+                <span>{text("designRevisions")}: <strong>{order.designRevisions}</strong></span>
+                <span>{text("sampleRevisions")}: <strong>{order.sampleRevisions}</strong></span>
               </div>
-              {canUploadDesignFiles && (
-                <div className="file-upload-grid">
-                  <form className="file-upload-form" onSubmit={(event) => {
-                    event.preventDefault();
-                    if (proofFile) uploadMutation.mutate({ kind: "PROOF", file: proofFile });
-                  }}>
-                    <label className="workflow-field">
-                      <span>{text("uploadProof")}</span>
-                      <input type="file" accept=".jpg,.jpeg,.png,.pdf" onClick={(event) => { event.currentTarget.value = ""; }} onChange={(event) => setProofFile(event.target.files?.[0] ?? null)} />
-                      <small>{text("proofFileFormats")}</small>
-                    </label>
-                    <button className="secondary-button" type="submit" disabled={!proofFile || uploadMutation.isPending}>
-                      {uploadMutation.isPending ? text("uploadingFile") : text("uploadProof")}
-                    </button>
-                  </form>
-                  <form className="file-upload-form" onSubmit={(event) => {
-                    event.preventDefault();
-                    if (sourceFile) uploadMutation.mutate({ kind: "SOURCE", file: sourceFile });
-                  }}>
-                    <label className="workflow-field">
-                      <span>{text("uploadSource")}</span>
-                      <input type="file" accept=".ai,.psd,.cdr" onClick={(event) => { event.currentTarget.value = ""; }} onChange={(event) => setSourceFile(event.target.files?.[0] ?? null)} />
-                      <small>{text("sourceFileFormats")}</small>
-                    </label>
-                    <button className="secondary-button" type="submit" disabled={!sourceFile || uploadMutation.isPending}>
-                      {uploadMutation.isPending ? text("uploadingFile") : text("uploadSource")}
-                    </button>
-                  </form>
-                </div>
-              )}
-              {canUploadApprovalEvidence && (
-                <form className="file-upload-form approval-evidence-form" onSubmit={(event) => {
-                  event.preventDefault();
-                  if (approvalEvidenceFile) uploadMutation.mutate({ kind: "APPROVAL_ATTACHMENT", file: approvalEvidenceFile });
-                }}>
-                  <label className="workflow-field">
-                    <span>{text("approvalAttachment")}</span>
-                    <input type="file" accept=".jpg,.jpeg,.png,.pdf" onClick={(event) => { event.currentTarget.value = ""; }} onChange={(event) => setApprovalEvidenceFile(event.target.files?.[0] ?? null)} />
-                    <small>{text("proofFileFormats")}</small>
-                  </label>
-                  <button className="secondary-button" type="submit" disabled={!approvalEvidenceFile || uploadMutation.isPending}>
-                    {uploadMutation.isPending ? text("uploadingFile") : text("approvalAttachment")}
-                  </button>
-                </form>
-              )}
-              {uploadError && <p className="form-error" role="alert">{uploadError}</p>}
-              {designFiles.length ? (
-                <div className="design-file-grid">
-                  {designFiles.map((file) => <PrivateFileCard file={file} language={language} key={file.id} />)}
-                </div>
-              ) : (
-                <p className="state-message">{text("noDesignFiles")}</p>
-              )}
             </section>
 
             <section className="content-card approval-history-section">
@@ -1302,33 +1274,18 @@ export function OrderDetailPage({ language }: { language: Language }) {
                       <div className="approval-history-heading">
                         <div>
                           <strong>{text(approval.type === "DESIGN" ? "designApprovalRecord" : "sampleApprovalRecord")}</strong>
-                          <small>
-                            {text(approvalChannelTranslationKeys[approval.channel])} · {text("approvalRevision")} {approval.revision} · {approval.loggedBy}
-                            {approval.clientContact ? ` · ${approval.clientContact}` : ""}
-                          </small>
+                          <small>{text(approvalChannelTranslationKeys[approval.channel])} · {text("approvalRevision")} {approval.revision} · {approval.loggedBy}{approval.clientContact ? ` · ${approval.clientContact}` : ""}</small>
                         </div>
-                        <StatusBadge
-                          label={approval.decision ? text(approvalDecisionTranslationKeys[approval.decision]) : text("pendingApproval")}
-                          tone={approval.decision === "APPROVED" ? "emerald" : approval.decision === "REJECTED" ? "crimson" : "amber"}
-                        />
+                        <StatusBadge label={approval.decision ? text(approvalDecisionTranslationKeys[approval.decision]) : text("pendingApproval")} tone={approval.decision === "APPROVED" ? "emerald" : approval.decision === "REJECTED" ? "crimson" : "amber"} />
                       </div>
                       {approval.isStalled && <p className="approval-warning">{text("approvalStalled")}</p>}
                       {approval.dispatchNotes && <p>{text("approvalDispatchNotes")}: {approval.dispatchNotes}</p>}
                       {approval.decisionNotes && <p>{text("approvalNotes")}: {approval.decisionNotes}</p>}
-                      <small className="approval-history-date">
-                        {formatDateForUser(approval.dispatchedAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}
-                        {approval.decidedBy ? ` · ${approval.decidedBy}` : ""}
-                      </small>
-                      <div className="design-file-grid approval-file-grid">
-                        {approval.proof && <PrivateFileCard file={approval.proof} language={language} key={approval.proof.id} />}
-                        {approval.attachments.map((file) => <PrivateFileCard file={file} language={language} key={file.id} />)}
-                      </div>
+                      <small className="approval-history-date">{formatDateForUser(approval.dispatchedAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}{approval.decidedBy ? ` · ${approval.decidedBy}` : ""}</small>
                     </article>
                   ))}
                 </div>
-              ) : (
-                <p className="state-message">{text("noApprovalHistory")}</p>
-              )}
+              ) : <p className="state-message">{text("noApprovalHistory")}</p>}
             </section>
           </div>
         )}
@@ -1349,7 +1306,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
                       <small>{ticket.orderLine.description} · {produced} / {ticket.targetQuantity} {ticket.orderLine.unit}</small>
                       <small>{text("assignedWorker")}: {ticket.assignedTo?.fullName ?? text("unassigned")}</small>
                       {ticket.pauseReason && <small className="danger-text">{ticket.pauseReason}</small>}
-                      <Link className="secondary-button" to={`/floor-tickets/${encodeURIComponent(ticket.id)}`}>
+                      <Link className="secondary-button" to={`/floor-tickets?ticketId=${encodeURIComponent(ticket.id)}`}>
                         {text("openActionLabel")} <ArrowUpRight size={14} />
                       </Link>
                     </article>
@@ -1364,10 +1321,22 @@ export function OrderDetailPage({ language }: { language: Language }) {
 
         {canAccessBilling && activeOrderTab === "billing" && (
           <div className="page-stack">
+            {order.paymentHold && (
+              <div className="payment-hold-banner" role="alert">
+                <ShieldAlert size={18} aria-hidden="true" />
+                <div>
+                  <strong>{text("paymentHoldBannerTitle")}</strong>
+                  {order.paymentHoldReason && <p style={{ margin: "2px 0 0", fontSize: "0.82rem" }}>{order.paymentHoldReason}</p>}
+                </div>
+              </div>
+            )}
             <section className="content-card">
               <div className="card-heading">
                 <h3>{text("financialSummary")}</h3>
                 <div className="inventory-row-actions">
+                  {order.financeReceivedAt && (
+                    <StatusBadge label={text("financeReceiptConfirmedBadge")} tone="emerald" icon="done" />
+                  )}
                   {canReadQuotation && (
                     <button className="secondary-button" type="button" onClick={() => setQuotationOpen(true)}>
                       <Printer size={15} /> {text("printQuotation")}
@@ -1480,36 +1449,186 @@ export function OrderDetailPage({ language }: { language: Language }) {
           <section className="content-card">
             <div className="card-heading"><h3>{text("orderTimeline")}</h3></div>
             {timeline.length ? (
-              <ol className="timeline">
-                {timeline.map((entry) => (
-                  <li key={entry.id}>
-                    <span className="timeline-marker"><Clock3 size={15} /></span>
-                    <div>
-                      <strong>{entry.action.replace(/_/g, " ")}</strong>
-                      <p>
-                        {entry.fromStatus ? `${text(statusTranslationKeys[entry.fromStatus] ?? "status")} → ` : ""}
-                        {text(statusTranslationKeys[entry.toStatus] ?? "status")}
-                      </p>
-                      {entry.notes && <p>{entry.notes}</p>}
-                      <small>{entry.changedBy} · {formatDateForUser(entry.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              <>
+                <ol className="timeline">
+                  {historyPagination.pagedItems.map((entry) => (
+                    <li key={entry.id}>
+                      <span className="timeline-marker"><Clock3 size={15} /></span>
+                      <div>
+                        <strong>{entry.action.replace(/_/g, " ")}</strong>
+                        <p>
+                          {entry.fromStatus ? `${text(statusTranslationKeys[entry.fromStatus] ?? "status")} → ` : ""}
+                          {text(statusTranslationKeys[entry.toStatus] ?? "status")}
+                        </p>
+                        {entry.notes && <p>{entry.notes}</p>}
+                        <small>{entry.changedBy} · {formatDateForUser(entry.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</small>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <PaginationBar
+                  language={language}
+                  page={historyPagination.page}
+                  totalPages={historyPagination.totalPages}
+                  onPageChange={historyPagination.setPage}
+                />
+              </>
             ) : <p className="state-message">{text("noHistory")}</p>}
           </section>
         )}
       </div>
 
       <ActionDrawer
+        open={editDraftOpen}
+        title={text("editDraft")}
+        subtitle={order.orderNumber}
+        closeLabel={text("closeDialogLabel")}
+        onClose={() => setEditDraftOpen(false)}
+      >
+        <form className="page-stack" onSubmit={(event) => { event.preventDefault(); updateDraftMutation.mutate(); }}>
+          <div className="form-grid">
+            <label className="workflow-field">
+              <span>{text("paymentTerms")}</span>
+              <select value={draftPaymentTerms} onChange={(event) => setDraftPaymentTerms(event.target.value as typeof draftPaymentTerms)}>
+                <option value="FULL_UPFRONT">Full upfront</option>
+                <option value="DEPOSIT">Deposit</option>
+                <option value="ON_DELIVERY">On delivery</option>
+                <option value="CREDIT">Credit</option>
+              </select>
+            </label>
+            <label className="workflow-field">
+              <span>{text("depositGate")}</span>
+              <select value={draftDepositGate} onChange={(event) => setDraftDepositGate(event.target.value as typeof draftDepositGate)}>
+                <option value="BEFORE_DESIGN">Before design</option>
+                <option value="BEFORE_PRODUCTION">Before production</option>
+              </select>
+            </label>
+            <label className="workflow-field">
+              <span>{text("deadline")}</span>
+              <input type="date" value={draftDeadline} onChange={(event) => setDraftDeadline(event.target.value)} />
+            </label>
+          </div>
+          {draftLines.map((line, index) => (
+            <section className="content-card" key={`${line.itemType}-${index}`}>
+              <div className="card-heading"><h3>{text("workDescription")} {index + 1}</h3></div>
+              <label className="workflow-field">
+                <span>{text("workDescription")}</span>
+                <input required maxLength={500} value={line.description} onChange={(event) => updateDraftLine(index, { description: event.target.value })} />
+              </label>
+              <div className="form-grid">
+                <label className="workflow-field">
+                  <span>{text("quantity")}</span>
+                  <input required type="number" min="0.001" step="0.001" value={line.quantity} onChange={(event) => updateDraftLine(index, { quantity: event.target.value })} />
+                </label>
+                <label className="workflow-field">
+                  <span>{text("unit")}</span>
+                  <input required maxLength={24} value={line.unit} onChange={(event) => updateDraftLine(index, { unit: event.target.value })} />
+                </label>
+                <label className="workflow-field">
+                  <span>{text("unitPrice")}</span>
+                  <input required type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => updateDraftLine(index, { unitPrice: event.target.value })} />
+                </label>
+              </div>
+              {line.itemType === "PRINT" && line.specification.type === "PRINT" && (
+                <div className="form-grid">
+                  <label className="workflow-field">
+                    <span>{text("width")}</span>
+                    <input required type="number" min="0.01" step="0.01" value={line.specification.width} onChange={(event) => updateDraftLine(index, { specification: { ...line.specification as PrintSpecification, width: event.target.value } })} />
+                  </label>
+                  <label className="workflow-field">
+                    <span>{text("height")}</span>
+                    <input required type="number" min="0.01" step="0.01" value={line.specification.height} onChange={(event) => updateDraftLine(index, { specification: { ...line.specification as PrintSpecification, height: event.target.value } })} />
+                  </label>
+                  <label className="workflow-field">
+                    <span>{text("dimensionUnit")}</span>
+                    <select value={line.specification.dimensionUnit} onChange={(event) => updateDraftLine(index, { specification: { ...line.specification as PrintSpecification, dimensionUnit: event.target.value as PrintSpecification["dimensionUnit"] } })}>
+                      <option value="MM">MM</option><option value="CM">CM</option><option value="M">M</option>
+                    </select>
+                  </label>
+                  <label className="workflow-field">
+                    <span>{text("substrate")}</span>
+                    <input required maxLength={120} value={line.specification.substrate} onChange={(event) => updateDraftLine(index, { specification: { ...line.specification as PrintSpecification, substrate: event.target.value } })} />
+                  </label>
+                </div>
+              )}
+              {line.itemType === "GARMENT" && line.specification.type === "GARMENT" && (
+                <div className="form-grid">
+                  {garmentSizes.map((size) => (
+                    <label className="workflow-field" key={size}>
+                      <span>{text(garmentSizeLabels[size])}</span>
+                      <input type="number" min="0" step="1" value={line.specification.type === "GARMENT" ? line.specification.sizeQuantities[size] : "0"} onChange={(event) => {
+                        const currentSpec = line.specification;
+                        if (currentSpec.type !== "GARMENT") return;
+                        const sizeQuantities = { ...currentSpec.sizeQuantities, [size]: event.target.value };
+                        const quantity = String(Object.values(sizeQuantities).reduce((total, count) => total + Math.max(0, Number(count || 0)), 0));
+                        updateDraftLine(index, { quantity, specification: { type: "GARMENT", sizeQuantities } });
+                      }} />
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className="muted-text">{text("subtotal")}: {line.subtotalAmount} ETB · {text("vatAmount")}: {line.vatAmount} ETB · {text("withholdingAmount")}: {line.withholdingTaxAmount} ETB</p>
+            </section>
+          ))}
+          {updateDraftMutation.error && <p className="inline-error" role="alert">{updateDraftMutation.error instanceof ApiError ? updateDraftMutation.error.message : text("saveFailed")}</p>}
+          <div className="form-actions">
+            <button type="button" className="secondary-button" onClick={() => setEditDraftOpen(false)} disabled={updateDraftMutation.isPending}>{text("cancel")}</button>
+            <button type="submit" className="primary-button" disabled={updateDraftMutation.isPending}>{updateDraftMutation.isPending ? text("saving") : text("saveChanges")}</button>
+          </div>
+        </form>
+      </ActionDrawer>
+
+      <ActionDrawer
+        open={quotationOpen}
+        title={text("printQuotation")}
+        subtitle={order.orderNumber}
+        closeLabel={text("closeDialogLabel")}
+        onClose={() => setQuotationOpen(false)}
+      >
+        {quotationQuery.isPending ? <p className="state-message">{text("loading")}</p> : quotationQuery.error ? (
+          <p className="inline-error" role="alert">{quotationQuery.error instanceof ApiError ? quotationQuery.error.message : text("loadFailed")}</p>
+        ) : quotationQuery.data?.data ? (
+          <div className="page-stack quotation-print-area">
+            <div className="card-heading"><div><h3>{quotationQuery.data.data.orderNumber}</h3><p>{quotationQuery.data.data.client.name}</p></div><StatusBadge label={text(statusTranslationKeys[quotationQuery.data.data.status] ?? "status")} /></div>
+            <div className="table-scroll"><table className="data-table"><thead><tr><th>{text("workDescription")}</th><th>{text("quantity")}</th><th>{text("unitPrice")}</th><th>{text("subtotal")}</th></tr></thead><tbody>
+              {quotationQuery.data.data.lines.map((line) => <tr key={line.id}><td>{line.description}</td><td>{line.quantity} {line.unit}</td><td>{line.unitPrice}</td><td>{line.subtotalAmount}</td></tr>)}
+            </tbody></table></div>
+            <dl className="summary-list"><div><dt>{text("subtotal")}</dt><dd>{quotationQuery.data.data.subtotalSum} ETB</dd></div><div><dt>{text("vatAmount")}</dt><dd>{quotationQuery.data.data.vatSum} ETB</dd></div><div><dt>{text("withholdingAmount")}</dt><dd>{quotationQuery.data.data.withholdingSum} ETB</dd></div><div><dt>{text("total")}</dt><dd>{quotationQuery.data.data.totalAmount} ETB</dd></div></dl>
+            <div className="form-actions"><button type="button" className="primary-button" onClick={() => window.print()}><Printer size={15} /> {text("printQuotation")}</button></div>
+          </div>
+        ) : null}
+      </ActionDrawer>
+
+      <ActionDrawer
         open={Boolean(selectedAction && selectedActionOption)}
         title={selectedAction ? text(actionTranslationKeys[selectedAction]) : ""}
         subtitle={order.orderNumber}
         closeLabel={text("closeDialogLabel")}
-        onClose={() => setSelectedAction(null)}
+        onClose={requestCloseActionDrawer}
       >
         {selectedAction && selectedActionOption && (
           <form className="page-stack" onSubmit={submitAction}>
+            {actionDraftRestored && (
+              <div className="pending-draft-bar" role="status">
+                <span>{text("incompleteActionRestored")}</span>
+                <button
+                  type="button"
+                  className="secondary-button compact-btn"
+                  onClick={() => {
+                    removeActionDraft(user?.id, `order-action:${id}:${selectedAction}`);
+                    setActionDraftRestored(false);
+                    setActionNotes("");
+                    setSelectedDesignerId("");
+                    setApprovalChannel("");
+                    setApprovalClientContact("");
+                    setApprovalDecision("");
+                    setReopenDesign(false);
+                  }}
+                >
+                  {text("incompleteActionDiscardDraft")}
+                </button>
+              </div>
+            )}
             {selectedActionOption.requiresDesigner && (
               <label className="workflow-field">
                 <span>{text("selectDesigner")}</span>
@@ -1557,16 +1676,57 @@ export function OrderDetailPage({ language }: { language: Language }) {
                 <span>{text("reopenDesignOnSampleChanges")}</span>
               </label>
             )}
-            {selectedActionOption.requiresDecision && designFiles.some((file) => file.kind === "APPROVAL_ATTACHMENT") && (
-              <fieldset className="workflow-field approval-attachment-select">
-                <legend>{text("approvalAttachment")}</legend>
-                {designFiles.filter((file) => file.kind === "APPROVAL_ATTACHMENT").map((file) => (
-                  <label className="checkbox-field" key={file.id}>
-                    <input type="checkbox" checked={selectedAttachmentIds.includes(file.id)} onChange={(event) => setSelectedAttachmentIds((current) => event.target.checked ? [...current, file.id] : current.filter((fid) => fid !== file.id))} />
-                    <span>{file.originalName}</span>
+            {selectedAction === "record_design_decision" && approvalDecision === "REJECTED" && (
+              <label className="checkbox-field">
+                <input type="checkbox" checked={returnToDesignQueue} onChange={(event) => setReturnToDesignQueue(event.target.checked)} />
+                <span>{text("returnToDesignQueueLabel")}</span>
+              </label>
+            )}
+            {selectedAction === "prepare_mass_tickets" && (
+              <>
+                {order.lines.length === 1 && (
+                  <label className="workflow-field">
+                    <span>{text("massDispatchQtyLabel")}</span>
+                    <input
+                      type="number"
+                      min="0.001"
+                      step="any"
+                      value={massQty}
+                      onChange={(event) => setMassQty(event.target.value)}
+                    />
                   </label>
-                ))}
-              </fieldset>
+                )}
+                <label className="workflow-field">
+                  <span>{text("massDispatchDueLabel")}</span>
+                  <input
+                    type="datetime-local"
+                    value={massDueDateTime}
+                    onChange={(event) => setMassDueDateTime(event.target.value)}
+                  />
+                </label>
+                <label className="workflow-field">
+                  <span>{text("urgencyLevelLabel")}</span>
+                  <select
+                    value={massUrgency}
+                    onChange={(event) => setMassUrgency(event.target.value as typeof massUrgency)}
+                  >
+                    <option value="LOW">{text("urgencyLow")}</option>
+                    <option value="MEDIUM">{text("urgencyMedium")}</option>
+                    <option value="HIGH">{text("urgencyHigh")}</option>
+                    <option value="EMERGENCY">{text("urgencyEmergency")}</option>
+                  </select>
+                </label>
+                <label className="workflow-field">
+                  <span>{text("materialSourceLabel")}</span>
+                  <select
+                    value={massMaterialSource}
+                    onChange={(event) => setMassMaterialSource(event.target.value as typeof massMaterialSource)}
+                  >
+                    <option value="COMPANY_STOCK">{text("materialSourceCompanyStock")}</option>
+                    <option value="CUSTOMER_SUPPLIED">{text("materialSourceCustomerSupplied")}</option>
+                  </select>
+                </label>
+              </>
             )}
             <label className="workflow-field">
               <span>
@@ -1588,7 +1748,7 @@ export function OrderDetailPage({ language }: { language: Language }) {
               )
             )}
             <div className="form-actions">
-              <button className="secondary-button" type="button" onClick={() => setSelectedAction(null)} disabled={actionMutation.isPending}>{text("cancel")}</button>
+              <button className="secondary-button" type="button" onClick={requestCloseActionDrawer} disabled={actionMutation.isPending}>{text("cancel")}</button>
               <button className={selectedAction === "cancel" ? "secondary-button workflow-danger-button" : "primary-button"} type="submit" disabled={actionMutation.isPending || !isNotesValid || !isDesignerActionValid || !isChannelValid || !isDecisionValid || (selectedAction === "assign_designer" && designersQuery.isPending)}>
                 {actionMutation.isPending ? text("saving") : text("confirmAction")}
               </button>
@@ -1596,6 +1756,19 @@ export function OrderDetailPage({ language }: { language: Language }) {
           </form>
         )}
       </ActionDrawer>
+
+      <IncompleteActionDialog
+        open={actionLeaveConfirmOpen}
+        language={language}
+        actionTitle={selectedAction ? text(actionTranslationKeys[selectedAction]) : text("orders")}
+        suggestion={
+          language === "am"
+            ? "አስፈላጊውን ማስታወሻ ወይም ምርጫ ያስገቡ ወይም በኋላ ከቀድሞው ወረፋዎ ለመቀጠል ያስቀምጡ።"
+            : "Complete the required selection/note or save your progress to continue from your queue later."
+        }
+        onContinue={() => setActionLeaveConfirmOpen(false)}
+        onSaveAndLeave={saveWorkflowActionDraftAndClose}
+      />
 
       <ConfirmDialog
         open={confirmOpen}
@@ -1611,253 +1784,46 @@ export function OrderDetailPage({ language }: { language: Language }) {
       />
 
       <ActionDrawer
-        open={editDraftOpen && order.status === "PENDING_REVIEW" && canCreateOrders && canReadQuotation}
-        title={text("editDraft")}
-        subtitle={text("autoCalcSubtotalHint")}
+        open={Boolean(printingMaterialReceipt)}
+        title={text("customerMaterialVoucherTitle")}
+        subtitle={order.orderNumber}
         closeLabel={text("closeDialogLabel")}
-        onClose={() => setEditDraftOpen(false)}
+        onClose={() => setPrintingMaterialReceipt(null)}
       >
-        <form className="page-stack" onSubmit={(event) => { event.preventDefault(); updateDraftMutation.mutate(); }}>
-          <div className="form-grid">
-            <label>
-              <span>{text("paymentTerms")}</span>
-              <select value={draftPaymentTerms} onChange={(event) => setDraftPaymentTerms(event.target.value as typeof draftPaymentTerms)}>
-                <option value="FULL_UPFRONT">{text("fullUpfront")}</option>
-                <option value="DEPOSIT">{text("deposit")}</option>
-                <option value="ON_DELIVERY">{text("onDelivery")}</option>
-                <option value="CREDIT">{text("credit")}</option>
-              </select>
-            </label>
-            <label>
-              <span>{text("depositGate")}</span>
-              <select value={draftDepositGate} onChange={(event) => setDraftDepositGate(event.target.value as typeof draftDepositGate)}>
-                <option value="BEFORE_DESIGN">{text("beforeDesign")}</option>
-                <option value="BEFORE_PRODUCTION">{text("beforeProduction")}</option>
-              </select>
-            </label>
-            <label>
-              <span>{text("dueDate")}</span>
-              <input type="date" value={draftDeadline} onChange={(event) => setDraftDeadline(event.target.value)} />
-            </label>
-          </div>
-          {draftLines.map((line, index) => {
-            const updateDraftLine = (patch: Partial<DraftLineEdit>) => {
-              setDraftLines((current) => current.map((entry, idx) => {
-                if (idx !== index) return entry;
-                const merged = { ...entry, ...patch };
-                if (
-                  (patch.quantity !== undefined || patch.unitPrice !== undefined) &&
-                  patch.subtotalAmount === undefined
-                ) {
-                  const subtotal = Math.max(0, Number(merged.quantity || 0)) * Math.max(0, Number(merged.unitPrice || 0));
-                  return { ...merged, subtotalAmount: subtotal.toFixed(2) };
-                }
-                return merged;
-              }));
-            };
-            const updateDraftGarmentSize = (size: GarmentSize, value: string) => {
-              setDraftLines((current) => current.map((entry, idx) => {
-                if (idx !== index || entry.specification.type !== "GARMENT") return entry;
-                const sizeQuantities = { ...entry.specification.sizeQuantities, [size]: value };
-                const qty = String(
-                  garmentSizes.reduce((total, s) => total + Math.max(0, Number(sizeQuantities[s] || 0)), 0),
-                );
-                const subtotal = Number(qty) * Math.max(0, Number(entry.unitPrice || 0));
-                return {
-                  ...entry,
-                  quantity: qty,
-                  subtotalAmount: subtotal.toFixed(2),
-                  specification: { type: "GARMENT", sizeQuantities },
-                };
-              }));
-            };
-            return (
-              <div className="line-item-editor" key={index}>
-                <div className="form-grid line-form-grid">
-                  <label className="line-description">
-                    <span>{text("description")}</span>
-                    <input required maxLength={500} value={line.description} onChange={(event) => updateDraftLine({ description: event.target.value })} />
-                  </label>
-                  <label>
-                    <span>{text("quantity")}</span>
-                    <input required type="number" min={line.itemType === "GARMENT" ? "1" : "0.001"} step={line.itemType === "GARMENT" ? "1" : "0.001"} readOnly={line.itemType === "GARMENT"} value={line.quantity} onChange={(event) => updateDraftLine({ quantity: event.target.value })} />
-                  </label>
-                  <label>
-                    <span>{text("unit")}</span>
-                    <input required maxLength={24} readOnly={line.itemType === "GARMENT"} value={line.unit} onChange={(event) => updateDraftLine({ unit: event.target.value })} />
-                  </label>
-                  <label>
-                    <span>{text("unitPrice")}</span>
-                    <input required type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => updateDraftLine({ unitPrice: event.target.value })} />
-                  </label>
-                  <label>
-                    <span>{text("subtotal")}</span>
-                    <input required type="number" min="0" step="0.01" value={line.subtotalAmount} onChange={(event) => updateDraftLine({ subtotalAmount: event.target.value })} />
-                  </label>
-                  <label>
-                    <span>{text("vatAmount")}</span>
-                    <input required type="number" min="0" step="0.01" value={line.vatAmount} onChange={(event) => updateDraftLine({ vatAmount: event.target.value })} />
-                  </label>
-                  <label>
-                    <span>{text("withholdingAmount")}</span>
-                    <input required type="number" min="0" step="0.01" value={line.withholdingTaxAmount} onChange={(event) => updateDraftLine({ withholdingTaxAmount: event.target.value })} />
-                  </label>
-                </div>
-                {line.specification.type === "GARMENT" && (
-                  <div className="garment-size-grid" style={{ marginTop: "10px" }}>
-                    {garmentSizes.map((size) => (
-                      <label key={size}>
-                        <span>{text(garmentSizeLabels[size])}</span>
-                        <input
-                          required
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={line.specification.type === "GARMENT" ? line.specification.sizeQuantities[size] : "0"}
-                          onChange={(event) => updateDraftGarmentSize(size, event.target.value)}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                )}
-                <div className="tax-toggle-row" style={{ marginTop: "10px" }}>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => {
-                      const sub = Math.max(0, Number(line.subtotalAmount || 0));
-                      updateDraftLine({ vatAmount: (sub * 0.15).toFixed(2) });
-                    }}
-                  >
-                    15% VAT
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => {
-                      const sub = Math.max(0, Number(line.subtotalAmount || 0));
-                      updateDraftLine({ withholdingTaxAmount: (sub * 0.02).toFixed(2) });
-                    }}
-                  >
-                    2% WHT
-                  </button>
+        {printingMaterialReceipt && (
+          <div className="page-stack">
+            <div className="quotation-print-area">
+              <div className="card-heading">
+                <div>
+                  <h3>Taza Printing &amp; Advertising</h3>
+                  <p>{text("customerMaterialVoucherTitle")} · {order.orderNumber}</p>
                 </div>
               </div>
-            );
-          })}
-          {(() => {
-            const draftSub = draftLines.reduce((s, l) => s + Number(l.subtotalAmount || 0), 0);
-            const draftVat = draftLines.reduce((s, l) => s + Number(l.vatAmount || 0), 0);
-            const draftWht = draftLines.reduce((s, l) => s + Number(l.withholdingTaxAmount || 0), 0);
-            const draftTotal = draftSub + draftVat - draftWht;
-            return (
-              <>
-                <div className="quotation-totals">
-                  <span>{text("subtotal")}: {draftSub.toFixed(2)} ETB</span>
-                  <span>{text("vatAmount")}: {draftVat.toFixed(2)} ETB</span>
-                  <span>{text("withholdingAmount")}: {draftWht.toFixed(2)} ETB</span>
-                  <strong>{text("total")}: {draftTotal.toFixed(2)} ETB</strong>
+              <dl className="financial-list">
+                <div><dt>{text("orderNumber")}</dt><dd>{order.orderNumber}</dd></div>
+                <div><dt>{text("client")}</dt><dd>{order.client.name}</dd></div>
+                <div><dt>{text("materialItemName")}</dt><dd>{printingMaterialReceipt.itemName}</dd></div>
+                <div><dt>{text("quantity")}</dt><dd>{printingMaterialReceipt.quantity} {printingMaterialReceipt.unit}</dd></div>
+                <div><dt>{text("conditionNotes")}</dt><dd>{printingMaterialReceipt.conditionNotes ?? "—"}</dd></div>
+                <div><dt>{text("receivedByStaffLabel")}</dt><dd>{printingMaterialReceipt.receivedBy.fullName}</dd></div>
+                <div>
+                  <dt>{text("date")}</dt>
+                  <dd>{formatDateForUser(printingMaterialReceipt.receivedAt, language, user?.preferences.calendarMode ?? "GREGORIAN", "dateTime")}</dd>
                 </div>
-                {draftTotal < 0 && <p className="inline-error" role="alert">{text("negativeTotalError")}</p>}
-              </>
-            );
-          })()}
-          {updateDraftMutation.error && (
-            <p className="inline-error" role="alert">
-              {updateDraftMutation.error instanceof ApiError ? updateDraftMutation.error.message : text("saveFailed")}
-            </p>
-          )}
-          <div className="form-actions">
-            <button className="secondary-button" type="button" onClick={() => setEditDraftOpen(false)}>{text("cancel")}</button>
-            <button
-              className="primary-button"
-              type="submit"
-              disabled={
-                updateDraftMutation.isPending ||
-                draftLines.some((l) => Number(l.quantity || 0) <= 0) ||
-                draftLines.reduce((s, l) => s + Number(l.subtotalAmount || 0) + Number(l.vatAmount || 0) - Number(l.withholdingTaxAmount || 0), 0) < 0
-              }
-            >
-              {updateDraftMutation.isPending ? text("saving") : text("saveDraftChanges")}
-            </button>
+              </dl>
+            </div>
+            <div className="form-actions">
+              <button type="button" className="secondary-button" onClick={() => setPrintingMaterialReceipt(null)}>
+                {text("closeDialogLabel")}
+              </button>
+              <button type="button" className="primary-button" onClick={() => window.print()}>
+                <Printer size={15} /> {text("printReceiptVoucherBtn")}
+              </button>
+            </div>
           </div>
-        </form>
+        )}
       </ActionDrawer>
 
-      {quotationOpen && canReadQuotation && (
-        <section className="quotation-print-preview">
-          <div className="delivery-print-actions">
-            <button className="secondary-button" type="button" onClick={() => setQuotationOpen(false)}>{text("close")}</button>
-            <button className="primary-button" type="button" disabled={!quotationQuery.data?.data} onClick={() => window.print()}>
-              <Printer size={15} /> {text("printOrSavePdf")}
-            </button>
-          </div>
-          {quotationQuery.isPending ? (
-            <p className="state-message">{text("loading")}</p>
-          ) : quotationQuery.error || !quotationQuery.data?.data ? (
-            <p className="inline-error" role="alert">
-              {quotationQuery.error instanceof ApiError ? quotationQuery.error.message : text("loadFailed")}
-            </p>
-          ) : (
-            <article className="quotation-print-paper">
-              <header>
-                <img src="/taza-mark.png" alt="Taza" />
-                <div>
-                  <h2>TAZA PRINTING &amp; ADVERTISING · ታዛ የህትመት ሥራዎች</h2>
-                  <h3>{text("quotationTitle")} / {text("quotationTitleAm")}</h3>
-                </div>
-              </header>
-              <dl>
-                <div><dt>{text("orderNumber")} / የትዕዛዝ ቁጥር</dt><dd>{quotationQuery.data.data.orderNumber}</dd></div>
-                <div><dt>{text("client")} / ደንበኛ</dt><dd>{quotationQuery.data.data.client.name}</dd></div>
-                <div><dt>{text("phone")} / ስልክ</dt><dd>{quotationQuery.data.data.client.phone ?? "—"}</dd></div>
-                <div><dt>{text("tin")} / የግብር መለያ</dt><dd>{quotationQuery.data.data.client.tin ?? "—"}</dd></div>
-                <div><dt>{text("paymentTerms")} / የክፍያ ሁኔታ</dt><dd>{quotationQuery.data.data.paymentTerms.replace(/_/g, " ")}</dd></div>
-                <div><dt>{text("issuedAt")} / ቀን</dt><dd>{formatDateForUser(quotationQuery.data.data.createdAt, language, user?.preferences.calendarMode ?? "GREGORIAN")}</dd></div>
-              </dl>
-              <table>
-                <thead>
-                  <tr>
-                    <th>{text("description")} / መግለጫ</th>
-                    <th>{text("quantity")} / ብዛት</th>
-                    <th>{text("unitPrice")} / የአንዱ ዋጋ</th>
-                    <th>{text("subtotal")} / ንዑስ ድምር</th>
-                    <th>{text("vatAmount")} / ተ.እ.ታ</th>
-                    <th>{text("withholdingAmount")} / ቅድመ ግብር</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {quotationQuery.data.data.lines.map((line) => (
-                    <tr key={line.id}>
-                      <td>
-                        <strong>{line.description}</strong>
-                        {line.specification?.type === "PRINT" && (
-                          <div><small>{line.specification.width} × {line.specification.height} {line.specification.dimensionUnit} · {line.specification.substrate}</small></div>
-                        )}
-                        {line.specification?.type === "GARMENT" && (
-                          <div><small>{garmentSizesSummary(line.specification.sizeQuantities, text)}</small></div>
-                        )}
-                      </td>
-                      <td>{line.quantity} {line.unit}</td>
-                      <td>{line.unitPrice} ETB</td>
-                      <td>{line.subtotalAmount} ETB</td>
-                      <td>{line.vatAmount} ETB</td>
-                      <td>{line.withholdingTaxAmount} ETB</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="quotation-totals">
-                <span>{text("subtotal")}: {quotationQuery.data.data.subtotalSum} ETB</span>
-                <span>{text("vatAmount")}: {quotationQuery.data.data.vatSum} ETB</span>
-                <span>{text("withholdingAmount")}: {quotationQuery.data.data.withholdingSum} ETB</span>
-                <strong>{text("total")} / ጠቅላላ: {quotationQuery.data.data.totalAmount} ETB</strong>
-              </div>
-              <p><small>{text("quotationNotes")}</small></p>
-            </article>
-          )}
-        </section>
-      )}
     </div>
   );
 }
