@@ -1,0 +1,147 @@
+/* ==========================================================================
+   Searchable Select Dropdown
+   ========================================================================== */
+
+.searchableSelect-container {
+  position: relative;
+  width: 100%;
+}
+
+.searchableSelect-trigger {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  box-sizing: border-box;
+  min-height: 40px;
+}
+
+.searchableSelect-trigger:hover {
+  border-color: #94a3b8;
+}
+
+.searchableSelect-placeholder {
+  color: #94a3b8;
+}
+
+.searchableSelect-selectedValue {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.searchableSelect-clearIcon {
+  color: #64748b;
+  cursor: pointer;
+  border-radius: 50%;
+  padding: 2px;
+}
+
+.searchableSelect-clearIcon:hover {
+  background-color: #f1f5f9;
+  color: #ef4444;
+}
+
+.searchableSelect-arrowIcon {
+  color: #64748b;
+  font-size: 1rem;
+}
+
+/* Dropdown Menu Box */
+.searchableSelect-dropdown {
+  /* position: absolute; */
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 5000;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow:
+    0 10px 15px -3px rgba(0, 0, 0, 0.1),
+    0 4px 6px -4px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+/* Search Box Input Inside Dropdown */
+.searchableSelect-searchBox {
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+}
+
+.searchableSelect-searchIcon {
+  color: #64748b;
+  margin-right: 0.5rem;
+}
+
+.searchableSelect-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 0.875rem;
+  color: #0f172a;
+}
+
+/* Option List */
+.searchableSelect-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem 0;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.searchableSelect-option {
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.searchableSelect-option:hover {
+  background-color: #f1f5f9;
+}
+
+.searchableSelect-option.selected {
+  background-color: #eff6ff;
+  color: #111111;
+  font-weight: 500;
+}
+
+.searchableSelect-optionText {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.searchableSelect-code {
+  color: #64748b;
+  font-size: 0.8125rem;
+}
+
+.searchableSelect-checkIcon {
+  color: #111111;
+}
+
+.searchableSelect-stateMessage {
+  padding: 0.75rem;
+  font-size: 0.875rem;
+  color: #64748b;
+  text-align: center;
+}

@@ -1,0 +1,65 @@
+/*
+ * DeleteCustomer.css
+ * Scoped modal styles for customer soft-delete/deactivate confirmation.
+ */
+.delete-customer-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgba(17, 24, 39, 0.45);
+}
+
+.delete-customer-card {
+  width: min(420px, calc(100% - 32px));
+  padding: 24px;
+  background: var(--white, #ffffff);
+  border-radius: var(--radius-md, 12px);
+  box-shadow: var(--shadow-lg, 0 8px 32px rgba(79, 70, 229, 0.18));
+}
+
+.delete-customer-card h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+  color: var(--text-primary, #111827);
+}
+
+.delete-customer-card p {
+  margin: 0;
+  color: var(--text-muted, #6b7280);
+  line-height: 1.6;
+}
+
+.delete-customer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.delete-customer-cancel-btn,
+.delete-customer-danger-btn {
+  border-radius: var(--radius-sm, 8px);
+  padding: 10px 16px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.delete-customer-cancel-btn {
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--white, #ffffff);
+  color: var(--brand-indigo, #111111);
+}
+
+.delete-customer-danger-btn {
+  border: none;
+  background: var(--error, #ef4444);
+  color: var(--white, #ffffff);
+}
+
+.delete-customer-cancel-btn:disabled,
+.delete-customer-danger-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}

@@ -1,0 +1,115 @@
+.notification-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 380px;
+  max-height: 480px;
+  background-color: var(--white);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.14);
+  border: 1px solid var(--border);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.notification-popover__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.notification-popover__header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.notification-popover__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  background-color: var(--error);
+  color: var(--white);
+  border-radius: 10px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.notification-popover__mark-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--brand-indigo);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-weight: 500;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--transition);
+}
+
+.notification-popover__mark-all:hover {
+  background-color: rgba(99, 102, 241, 0.08);
+}
+
+.notification-popover__list {
+  flex: 1;
+  overflow-y: auto;
+  max-height: 360px;
+}
+
+.notification-popover__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem 1rem;
+  color: var(--text-muted);
+  gap: 0.75rem;
+}
+
+.notification-popover__empty p {
+  font-size: 0.85rem;
+}
+
+.notification-popover__footer {
+  padding: 0.65rem 1rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.notification-popover__footer button {
+  background: none;
+  border: none;
+  color: var(--brand-indigo);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  width: 100%;
+  padding: 0.4rem;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--transition);
+}
+
+.notification-popover__footer button:hover {
+  background-color: var(--brand-light);
+}
+
+@media (max-width: 480px) {
+  .notification-popover {
+    width: calc(100vw - 2rem);
+    right: -1rem;
+  }
+}

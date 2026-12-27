@@ -1,0 +1,77 @@
+/* I keep the profile page aligned with the Machine Management visual system. */
+.profile-page { width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: 22px; box-sizing: border-box; }
+.profile-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.profile-header h1 { font-family:var(--font-display); font-size:26px; font-weight:700; color:var(--text-primary); line-height:1.2; margin:0; }
+.profile-header p { margin:5px 0 0; font-size:13px; color:var(--text-muted); }
+.profile-content { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(320px,.9fr); gap:20px; align-items:start; }
+.profile-section { background:var(--white); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--shadow-md); padding:20px; box-sizing:border-box; }
+.profile-main-section { min-width:0; }
+.profile-section h2 { font-size:16px; font-weight:700; color:var(--text-primary); margin:0 0 8px; }
+.profile-section-heading { margin:22px 0 18px; padding-top:18px; border-top:1px solid var(--border); }
+.profile-section-heading p { margin:0; color:var(--text-muted); font-size:13px; }
+.profile-hero { display:flex; align-items:center; gap:18px; padding-bottom:18px; border-bottom:1px solid var(--border); }
+.avatar-preview { width:92px; height:92px; border-radius:50%; background:var(--bg-soft,#f4f4f5); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; overflow:hidden; color:var(--brand-indigo); flex:0 0 auto; }
+.avatar-preview img { width:100%; height:100%; object-fit:cover; display:block; }
+.profile-hero-copy { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
+.profile-hero-copy strong { font-family:var(--font-display); font-size:18px; color:var(--text-primary); }
+.profile-hero-copy > span { font-size:12px; text-transform:capitalize; color:var(--text-muted); }
+.picture-upload-btn { margin-top:8px; display:inline-flex; align-items:center; gap:7px; padding:9px 13px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--white); color:var(--brand-indigo); font-size:13px; font-weight:600; cursor:pointer; transition:var(--transition); }
+.picture-upload-btn:hover { border-color:var(--brand-indigo); transform:translateY(-1px); }
+.profile-form { display:flex; flex-direction:column; gap:14px; }
+.pf-group { display:flex; flex-direction:column; gap:6px; }
+.pf-label { font-size:12.5px; font-weight:700; color:var(--text-primary); }
+.pf-input { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--input-bg,#f8fafc); font-size:13px; color:var(--text-primary); outline:none; transition:var(--transition); }
+.pf-input:focus { border-color:var(--brand-indigo); box-shadow:0 0 0 3px rgba(67,97,238,.10); }
+.pf-input:disabled { opacity:.65; cursor:not-allowed; }
+.pf-input--error { border-color:var(--error); }
+.pf-error { font-size:11.5px; color:var(--error); }
+.pf-password-wrapper { position:relative; }
+.pf-password-input { padding-right:38px; }
+.pf-password-toggle { position:absolute; right:8px; top:50%; transform:translateY(-50%); border:0; background:transparent; color:var(--text-muted); cursor:pointer; display:flex; align-items:center; padding:4px; }
+.pf-submit { align-self:flex-start; display:inline-flex; align-items:center; justify-content:center; padding:10px 18px; background:var(--brand-indigo); color:var(--white); border:0; border-radius:var(--radius-sm); font-family:var(--font-body); font-size:13px; font-weight:700; cursor:pointer; transition:var(--transition); }
+.pf-submit:hover { opacity:.92; transform:translateY(-1px); }
+.pf-submit:disabled { opacity:.6; cursor:not-allowed; transform:none; }
+@media (max-width:900px) { .profile-content { grid-template-columns:1fr; } }
+@media (max-width:520px) { .profile-page { gap:16px; } .profile-header h1 { font-size:20px; } .profile-section { padding:16px; } .profile-hero { align-items:flex-start; } .avatar-preview { width:76px; height:76px; } .picture-upload-btn { width:100%; justify-content:center; } .pf-submit { width:100%; } }
+
+
+.profile-picture-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.picture-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #fecaca;
+  background: #fff1f2;
+  color: #dc2626;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.picture-delete-btn:hover {
+  background: #fee2e2;
+}
+
+.picture-delete-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Profile appearance controls are responsive and independent of account security forms. */
+.ita-appearance-section { margin:16px 0; padding:18px; }
+.ita-appearance-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }
+.ita-appearance-grid label { display:flex; flex-direction:column; gap:7px; min-width:0; font-size:.9rem; font-weight:600; }
+.ita-appearance-grid select { width:100%; border:1px solid #cbd5e1; background:#fff; padding:10px; border-radius:8px; min-height:42px; }
+.ita-appearance-grid output { font-weight:500; font-size:.8rem; color:#64748b; }
+.ita-appearance-grid input[type="range"] { width:100%; cursor:pointer; }
+.ita-appearance-actions { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding-top:14px; }
+.ita-appearance-actions .pf-submit { width:auto; }
+@media(max-width:650px) { .ita-appearance-grid {grid-template-columns:minmax(0,1fr)} .ita-appearance-section{padding:12px} }

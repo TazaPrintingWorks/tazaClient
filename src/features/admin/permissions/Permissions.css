@@ -1,0 +1,226 @@
+.permissions-page {
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.permissions-table td.permissions-loading {
+  text-align: center;
+  padding: 48px 24px;
+  border-bottom: none;
+}
+
+.permissions-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-save-permissions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 20px;
+  background: var(--brand-indigo);
+  color: #ffffff;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(17, 17, 17, 0.16);
+  transition: opacity var(--transition), transform var(--transition), box-shadow var(--transition);
+  white-space: nowrap;
+}
+
+.btn-save-permissions:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(17, 17, 17, 0.22);
+}
+
+.btn-save-permissions:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-discard-permissions {
+  padding: 10px 20px;
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--transition), opacity var(--transition);
+  white-space: nowrap;
+}
+
+.btn-discard-permissions:hover:not(:disabled) {
+  background: var(--input-bg);
+}
+
+.btn-discard-permissions:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.permissions-card {
+  background: var(--surface-card, #ffffff);
+  border: 1px solid var(--border-color, var(--border));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.permissions-table-wrapper {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.permissions-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.permissions-table thead {
+  background: var(--input-bg);
+}
+
+.permissions-table th {
+  padding: 14px 16px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--input-bg);
+}
+
+.permissions-table th.perm-col-role {
+  text-align: center;
+  min-width: 120px;
+}
+
+.permissions-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.permissions-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.permissions-table tbody tr:hover {
+  background: var(--surface-hover, var(--brand-light));
+}
+
+.perm-col-name {
+  min-width: 200px;
+}
+
+.perm-name {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.perm-desc {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.perm-col-role {
+  text-align: center;
+}
+
+.perm-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.perm-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.perm-toggle-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--border);
+  transition: background var(--transition);
+  position: relative;
+}
+
+.perm-toggle input:checked + .perm-toggle-track {
+  background: var(--brand-indigo);
+}
+
+.perm-toggle-thumb {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--transition);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  color: var(--brand-indigo);
+}
+
+.perm-toggle input:checked + .perm-toggle-track .perm-toggle-thumb {
+  transform: translateX(20px);
+  color: var(--brand-indigo);
+}
+
+.perm-toggle:hover .perm-toggle-track {
+  opacity: 0.85;
+}
+
+
+.permissions-inline-spinner {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--border);
+  border-top-color: var(--brand-indigo);
+  border-radius: 50%;
+  animation: permissions-spin 0.8s linear infinite;
+}
+
+@keyframes permissions-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

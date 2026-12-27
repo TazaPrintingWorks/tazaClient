@@ -1,0 +1,70 @@
+.geo-distribution-table {
+  flex: 1.5;
+  min-width: 420px;
+  max-height: 480px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.geo-distribution-table__wrapper {
+  width: 100%;
+}
+
+.geo-distribution-table__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.geo-distribution-table__table thead tr {
+  border-bottom: 1.5px solid var(--border);
+}
+
+.geo-distribution-table__table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 11px 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  background: var(--input-bg);
+}
+
+.geo-distribution-table__row {
+  border-bottom: 1px solid var(--border);
+  transition: background var(--transition);
+}
+
+.geo-distribution-table__row:hover {
+  background: var(--surface-hover, #fafbff);
+}
+
+.geo-distribution-table__row:last-child {
+  border-bottom: none;
+}
+
+.geo-distribution-table__table td {
+  padding: 12px 12px;
+  vertical-align: middle;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.geo-distribution-table__row--unassigned td {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.geo-distribution-table__empty {
+  padding: 40px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  white-space: normal;
+}

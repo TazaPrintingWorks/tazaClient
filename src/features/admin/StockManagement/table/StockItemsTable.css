@@ -1,0 +1,208 @@
+.stk-scroll-wrapper {
+  width: 100%;
+}
+
+.stk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+/* ── Header ── */
+.stk-header-row {
+  border-bottom: 1.5px solid var(--border);
+}
+
+.stk-th {
+  padding: 11px 14px;
+  background: var(--input-bg);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.55px;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.stk-th:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+.stk-th:last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+/* ── Rows ── */
+.stk-row {
+  border-bottom: 1px solid var(--border);
+  transition: background var(--transition);
+}
+
+.stk-row:last-child {
+  border-bottom: none;
+}
+.stk-row:hover {
+  background: var(--surface-hover, #f5f7ff);
+}
+
+.stk-td {
+  padding: 12px 14px;
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.stk-td-code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand-indigo);
+}
+
+.stk-td-name {
+  font-weight: 600;
+}
+
+.stk-td-muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* ── Notes cell with tooltip (same behavior as Machine's note cell) ── */
+.stk-note-cell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 140px;
+  cursor: default;
+}
+
+.stk-note-text {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+  font-size: 13px;
+  color: var(--text-muted);
+  border-bottom: 1px dashed var(--border);
+}
+
+.stk-note-tooltip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--brand-dark, #111111);
+  color: #ffffff;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  white-space: normal;
+  width: max-content;
+  max-width: 240px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  z-index: 100;
+  pointer-events: none;
+}
+
+.stk-note-tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: var(--brand-dark);
+}
+
+.stk-note-cell:hover .stk-note-tooltip {
+  display: block;
+  animation: stkTooltipFade 0.15s ease;
+}
+
+@keyframes stkTooltipFade {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* ── Action buttons ── */
+.stk-action-cell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stk-action-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  border: 1.5px solid var(--border);
+  background: var(--white);
+  cursor: pointer;
+  transition: all var(--transition);
+  flex-shrink: 0;
+}
+
+.stk-action-view {
+  color: var(--brand-indigo);
+}
+.stk-action-in {
+  color: #16a34a;
+}
+.stk-action-out {
+  color: #d97706;
+}
+.stk-action-edit {
+  color: #3b82f6;
+}
+.stk-action-delete {
+  color: var(--error);
+}
+
+.stk-action-view:hover {
+  background: var(--brand-light);
+  border-color: var(--brand-indigo);
+}
+.stk-action-in:hover {
+  background: #ecfdf5;
+  border-color: #16a34a;
+}
+.stk-action-out:hover {
+  background: #fffbeb;
+  border-color: #d97706;
+}
+.stk-action-edit:hover {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
+.stk-action-delete:hover {
+  background: var(--error-bg);
+  border-color: var(--error);
+}
+
+/* Compact density — used by the Overview tab's two summary tables, which
+   sit side by side and don't need the full row padding. */
+.stk-table.is-compact .stk-th,
+.stk-table.is-compact .stk-td {
+  padding: 9px 12px;
+  font-size: 12.5px;
+}
+
+/* ── Empty state ── */
+.stk-empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}

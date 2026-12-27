@@ -1,0 +1,116 @@
+@import "../login/Login.css";
+
+.otp-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 40px 32px;
+}
+
+.otp-icon-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.phone-dots-icon {
+  width: 72px;
+  height: 72px;
+  color: var(--brand-indigo);
+}
+
+.otp-title {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.otp-desc {
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.5;
+  margin-top: -12px;
+}
+
+.otp-desc strong {
+  color: var(--text-primary);
+}
+
+.otp-inputs {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.otp-box {
+  width: 52px;
+  height: 56px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: var(--input-bg);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  outline: none;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.otp-box:focus {
+  border-color: var(--brand-indigo);
+  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1);
+}
+
+.otp-box::-webkit-outer-spin-button,
+.otp-box::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.otp-box[type="text"] {
+  -moz-appearance: textfield;
+}
+
+.otp-resend {
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  margin-top: -4px;
+}
+
+.resend-link {
+  color: var(--brand-indigo);
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+.resend-link:hover {
+  color: var(--brand-violet);
+  text-decoration: underline;
+}
+
+.resend-timer {
+  color: #9ca3af;
+}
+
+.otp-back {
+  text-align: center;
+  font-size: 0.875rem;
+  margin-top: 4px;
+}
+
+.otp-back a {
+  color: var(--brand-indigo);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--transition);
+}
+
+.otp-back a:hover {
+  color: var(--brand-violet);
+  text-decoration: underline;
+}

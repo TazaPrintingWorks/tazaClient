@@ -1,0 +1,305 @@
+/*
+  ITA shared form modal layer.
+  Approved reference: Users Add/Edit modal and Machines Add/Edit modal.
+  Scope: Customer, Job Order, and Finance create/update forms only.
+*/
+.idme-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(13, 27, 62, 0.45);
+  backdrop-filter: blur(4px);
+  animation: idmeModalFade 0.18s ease;
+}
+
+@keyframes idmeModalFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes idmeModalSlide {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.idme-modal-container {
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-top: 3px solid var(--brand-indigo, #111111);
+  background: var(--surface-modal, #ffffff);
+  box-shadow: var(--shadow-lg, 0 8px 32px rgba(79, 70, 229, 0.18));
+  animation: idmeModalSlide 0.22s ease;
+}
+
+.idme-modal-container.md { max-width: 640px; }
+.idme-modal-container.lg { max-width: 760px; }
+.idme-modal-container.xl { max-width: 980px; }
+
+.idme-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  background: var(--surface-modal, #ffffff);
+}
+
+.idme-modal-title {
+  margin: 0;
+  color: var(--text-primary, #111827);
+  font-family: var(--font-display, inherit);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.idme-modal-subtitle {
+  margin-top: 5px;
+  color: var(--text-muted, #6b7280);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.idme-modal-close {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--input-bg, #f9fafb);
+  color: var(--text-muted, #6b7280);
+  cursor: pointer;
+  transition: background var(--transition, 0.2s ease), color var(--transition, 0.2s ease), border-color var(--transition, 0.2s ease);
+}
+
+.idme-modal-close:hover {
+  border-color: var(--error, #f34c4c);
+  background: var(--error-bg, #fef2f2);
+  color: var(--error, #f34c4c);
+}
+
+.idme-modal-body {
+  padding: 22px 24px;
+  overflow-y: auto;
+}
+
+.idme-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.idme-modal-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.idme-modal-row.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.idme-modal-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.idme-modal-field.full { grid-column: 1 / -1; }
+
+.idme-modal-field > span,
+.idme-modal-label {
+  color: var(--text-primary, #111827);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.idme-modal-input,
+.idme-modal-select,
+.idme-modal-textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1.5px solid var(--border, #e5e7eb);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--input-bg, #f9fafb);
+  color: var(--text-primary, #111827);
+  font-size: 14px;
+  font-family: var(--font-body, inherit);
+  outline: none;
+  transition: border-color var(--transition, 0.2s ease), box-shadow var(--transition, 0.2s ease), background var(--transition, 0.2s ease);
+}
+
+.idme-modal-input,
+.idme-modal-select {
+  height: 40px;
+  padding: 0 12px;
+}
+
+.idme-modal-textarea {
+  min-height: 80px;
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.idme-modal-input:focus,
+.idme-modal-select:focus,
+.idme-modal-textarea:focus {
+  border-color: var(--brand-indigo, #111111);
+  background: var(--surface-card, #ffffff);
+  box-shadow: 0 0 0 3px rgba(50, 103, 248, 0.12);
+}
+
+.idme-modal-input:disabled,
+.idme-modal-select:disabled,
+.idme-modal-textarea:disabled {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+
+.idme-modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface-card, #ffffff);
+}
+
+.idme-modal-section-title {
+  margin: 0 0 2px;
+  color: var(--text-primary, #111827);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.idme-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.idme-modal-btn-secondary,
+.idme-modal-btn-primary,
+.idme-modal-btn-outline {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm, 8px);
+  padding: 9px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--font-body, inherit);
+  text-decoration: none;
+  cursor: pointer;
+  transition: opacity var(--transition, 0.2s ease), transform var(--transition, 0.2s ease), background var(--transition, 0.2s ease);
+}
+
+.idme-modal-btn-secondary {
+  border: 1.5px solid var(--border, #e5e7eb);
+  background: var(--surface-elevated, #ffffff);
+  color: var(--text-primary, #374151);
+}
+
+.idme-modal-btn-outline {
+  border: 1.5px solid var(--brand-indigo, #111111);
+  background: var(--surface-card, #ffffff);
+  color: var(--link-accent, #111111);
+}
+
+.idme-modal-btn-primary {
+  border: none;
+  background: var(--brand-indigo, #111111);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(50, 103, 248, 0.3);
+}
+
+.idme-modal-btn-secondary:hover,
+.idme-modal-btn-outline:hover,
+.idme-modal-btn-primary:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.idme-modal-btn-secondary:disabled,
+.idme-modal-btn-outline:disabled,
+.idme-modal-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.idme-modal-message {
+  padding: 11px 12px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.idme-modal-message.error {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.idme-modal-message.success {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.idme-modal-message.info {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #000000;
+}
+
+.idme-inline-row {
+  display: flex;
+  gap: 8px;
+}
+
+.idme-inline-row > .idme-modal-select,
+.idme-inline-row > .idme-modal-input {
+  flex: 1;
+}
+
+.idme-inline-row > button {
+  min-width: max-content;
+}
+
+@media (max-width: 860px) {
+  .idme-modal-container.lg,
+  .idme-modal-container.xl { max-width: calc(100vw - 32px); }
+  .idme-modal-row,
+  .idme-modal-row.three { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .idme-modal-overlay { align-items: flex-start; padding: 10px; }
+  .idme-modal-container { max-height: calc(100vh - 20px); }
+  .idme-modal-header,
+  .idme-modal-body { padding-left: 18px; padding-right: 18px; }
+  .idme-modal-actions { flex-direction: column-reverse; }
+  .idme-modal-actions > * { width: 100%; }
+  .idme-inline-row { flex-direction: column; }
+}

@@ -1,0 +1,216 @@
+.create-customer-page {
+  padding: 24px;
+  background: var(--input-bg);
+  min-height: 100vh;
+}
+
+/* ==========================================
+   Header
+========================================== */
+
+.create-customer-header {
+  margin-bottom: 24px;
+}
+
+.create-customer-header h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.create-customer-header p {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.create-customer-header span {
+  margin: 0 6px;
+  color: var(--brand-indigo);
+}
+
+/* ==========================================
+   Card
+========================================== */
+
+.create-customer-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 30px;
+  box-shadow: 0 8px 24px rgba(13, 27, 62, 0.06);
+}
+
+.create-customer-card h2 {
+  margin: 0 0 24px;
+  color: var(--brand-dark);
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+/* ==========================================
+   Grid
+========================================== */
+
+.create-customer-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 22px;
+}
+
+/* ==========================================
+   Fields
+========================================== */
+
+.create-customer-form-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.create-customer-form-field label {
+  margin-bottom: 8px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.create-customer-form-field input,
+.create-customer-form-field select {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font-size: 15px;
+  transition: all 0.2s ease;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.create-customer-form-field input::placeholder {
+  color: var(--text-muted);
+}
+
+.create-customer-form-field input:hover,
+.create-customer-form-field select:hover {
+  border-color: var(--brand-indigo);
+}
+
+.create-customer-form-field input:focus,
+.create-customer-form-field select:focus {
+  background: var(--white);
+  border-color: var(--brand-indigo);
+  box-shadow: 0 0 0 3px rgba(50, 103, 248, 0.15);
+}
+
+/* ==========================================
+   Full Width
+========================================== */
+
+.create-customer-full-width {
+  grid-column: 1 / -1;
+}
+
+/* ==========================================
+   Buttons
+========================================== */
+
+.create-customer-actions {
+  margin-top: 32px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.create-customer-cancel-btn,
+.create-customer-save-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 12px 22px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.create-customer-cancel-btn {
+  background: var(--white);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+
+.create-customer-cancel-btn:hover {
+  background: var(--brand-light);
+  border-color: var(--brand-indigo);
+}
+
+.create-customer-save-btn {
+  background: var(--brand-indigo);
+  color: var(--white);
+}
+
+.create-customer-save-btn:hover:not(:disabled) {
+  background: var(--brand-violet);
+}
+
+.create-customer-save-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ==========================================
+   Validation
+========================================== */
+
+.create-customer-form-field input:invalid,
+.create-customer-form-field select:invalid {
+  box-shadow: none;
+}
+
+.create-customer-error {
+  margin-top: 5px;
+  color: var(--error);
+  font-size: 13px;
+}
+
+.create-customer-success {
+  background: rgba(16, 185, 129, 0.08);
+  color: var(--success);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+  padding: 12px 16px;
+  border-radius: 8px;
+}
+
+/* ==========================================
+   Responsive
+========================================== */
+
+@media (max-width: 768px) {
+  .create-customer-page {
+    padding: 16px;
+  }
+
+  .create-customer-card {
+    padding: 20px;
+  }
+
+  .create-customer-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .create-customer-actions {
+    flex-direction: column-reverse;
+  }
+
+  .create-customer-cancel-btn,
+  .create-customer-save-btn {
+    width: 100%;
+  }
+
+  .create-customer-header h1 {
+    font-size: 1.7rem;
+  }
+}

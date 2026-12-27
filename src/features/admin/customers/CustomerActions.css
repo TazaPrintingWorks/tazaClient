@@ -1,0 +1,51 @@
+/*
+ * CustomerActions.css
+ * Small scoped action button styles for customer table rows.
+ */
+.customer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.customer-actions-btn {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: var(--transition, 0.2s ease);
+}
+
+.customer-actions-btn:hover {
+  transform: translateY(-1px);
+}
+
+.customer-actions-btn-muted {
+  background: rgba(107, 114, 128, 0.12);
+  color: var(--text-muted, #6b7280);
+}
+
+.customer-actions-btn-view {
+  background: rgba(37, 99, 235, 0.1);
+  color: #111111;
+}
+
+.customer-actions-btn-edit {
+  background: rgba(79, 70, 229, 0.12);
+  color: var(--brand-indigo, #111111);
+}
+
+.customer-actions-btn-danger {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--error, #ef4444);
+}
+
+.customer-actions-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}

@@ -1,0 +1,138 @@
+/* CustomerConfirmModal.css — ccm- prefix, mirrors MachineDeleteModal's md- classes */
+
+.ccm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 27, 62, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1100;
+  padding: 16px;
+}
+
+.ccm-container {
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  padding: 32px 28px;
+  width: 100%;
+  max-width: 380px;
+  text-align: center;
+  position: relative;
+  box-shadow: var(--shadow-lg);
+}
+
+.ccm-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+.ccm-x:hover {
+  background: var(--error-bg);
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.ccm-icon-wrap {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+}
+.ccm-icon-warn {
+  background: var(--error-bg);
+  color: var(--error);
+}
+.ccm-icon-ok {
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--success);
+}
+
+.ccm-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 10px;
+}
+
+.ccm-desc {
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.6;
+  margin-bottom: 24px;
+}
+.ccm-desc strong {
+  color: var(--text-primary);
+}
+
+.ccm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.ccm-btn-cancel {
+  padding: 9px 22px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ccm-btn-cancel:hover {
+  background: var(--input-bg);
+}
+
+.ccm-btn-danger {
+  padding: 9px 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--error);
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.3);
+}
+.ccm-btn-danger:hover {
+  opacity: 0.88;
+}
+
+.ccm-btn-primary {
+  padding: 9px 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--brand-indigo);
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(50, 103, 248, 0.3);
+}
+.ccm-btn-primary:hover {
+  opacity: 0.88;
+}
+
+.ccm-btn-cancel:disabled,
+.ccm-btn-danger:disabled,
+.ccm-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

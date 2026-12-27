@@ -1,0 +1,123 @@
+.stk-val-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  font-family: var(--font-body);
+  color: var(--text-primary);
+}
+
+/* --------------------------------------------------------------------------
+   Header
+   -------------------------------------------------------------------------- */
+.stk-val-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  justify-content: space-between;
+}
+
+.stk-val-header-content h2 {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.stk-val-header-content p {
+  font-size: 0.775rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   KPI grid — mobile first, widens as space allows
+   -------------------------------------------------------------------------- */
+.stk-val-kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 640px) {
+  .stk-val-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .stk-val-kpi-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Card shell — shared by chart card and (optionally) other panels
+   -------------------------------------------------------------------------- */
+.stk-val-card {
+  background-color: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: 1.25rem;
+  height: fit-content;
+  max-width: fit-content;
+  transition:
+    box-shadow var(--transition),
+    border-color var(--transition);
+}
+
+.stk-val-title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 1rem;
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------------
+   Chart + legend layout
+   Both sides are sized to their content and sit side by side — neither
+   stretches to fill the card, so the pair reads as one compact block
+   instead of spreading across the full card width.
+   -------------------------------------------------------------------------- */
+.stk-val-content-grid {
+  display: flex;
+  align-items: center;
+  gap: 2.5rem;
+  padding: 0.5rem;
+}
+
+.stk-val-chart-container {
+  width: 160px;
+  height: 160px;
+  flex-shrink: 0;
+  overflow: hidden; /* clip the chart to its box instead of bleeding into the legend */
+}
+
+/* Defensive: force whatever DonutChart renders (svg/canvas) to respect
+   the box above, in case the component ignores its container width. */
+.stk-val-chart-container > * {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.stk-val-legend-container {
+  min-width: 200px;
+}
+
+@media (max-width: 768px) {
+  .stk-val-content-grid {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 1.25rem;
+  }
+
+  .stk-val-legend-container {
+    width: 100%;
+  }
+}

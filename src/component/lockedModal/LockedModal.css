@@ -1,0 +1,88 @@
+@keyframes itaModalLockedShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.ita-modal-locked-shake {
+  animation: itaModalLockedShake 0.25s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+  border-color: var(--brand-indigo, #3b82f6) !important;
+  box-shadow:
+    0 0 0 3px rgba(59, 130, 246, 0.28),
+    var(--shadow-lg, 0 20px 44px rgba(15, 23, 42, 0.3)) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ita-modal-locked-shake {
+    animation: none !important;
+    border-color: var(--brand-indigo, #3b82f6) !important;
+    box-shadow:
+      0 0 0 3px rgba(59, 130, 246, 0.36),
+      var(--shadow-lg, 0 20px 44px rgba(15, 23, 42, 0.3)) !important;
+  }
+}
+
+/* Ensure header X and footer actions stay sticky and accessible inside tall scrollable modals */
+.cfm-container,
+.ufm-container,
+.mf-container,
+.skf-container,
+.jdm-modal,
+.mv-container,
+.skv-container,
+.al-modal,
+.jobOrderModal-container,
+.idme-modal-container {
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cfm-header,
+.ufm-header,
+.mf-header,
+.skf-header,
+.jdm-header,
+.mv-header,
+.skv-header,
+.al-modal__header,
+.jobOrderModal-header,
+.idme-modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  flex-shrink: 0;
+}
+
+.cfm-form,
+.ufm-form,
+.mf-form,
+.skf-form,
+.jdm-body,
+.mv-body,
+.skv-body,
+.al-modal__body,
+.idme-modal-body {
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.idme-modal-actions,
+.cfm-footer,
+.cfm-actions,
+.ufm-actions,
+.mf-actions,
+.skf-actions,
+.ita-danger-footer,
+.jobOrderModal-footer,
+.sgm-actions,
+.doj-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  flex-shrink: 0;
+  background: var(--surface-modal, var(--white, #ffffff));
+}

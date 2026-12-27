@@ -1,0 +1,606 @@
+/* Add custom font families that are found in /fonts/Sora-VariableFont_wght.ttf */
+
+@font-face {
+  font-family: "Sora";
+  src: url("/fonts/Sora-VariableFont_wght.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+}
+
+:root {
+  --brand-dark: #111111;
+  --brand-navy: #1f1f1f;
+  --brand-indigo: #111111;
+  --brand-violet: #27272a;
+  --brand-light: #f4f4f5;
+  --text-primary: #111111;
+  --text-muted: #52525b;
+  --border: #e4e4e7;
+  --input-bg: #fafafa;
+  --white: #ffffff;
+
+  --surface-page: #f6f6f6;
+  --surface-card: #ffffff;
+  --surface-elevated: #fafafa;
+  --surface-hover: #f2f2f2;
+  --surface-modal: #ffffff;
+  --surface-input: #fafafa;
+  --surface-header: rgba(255, 255, 255, 0.94);
+  --border-color: #e4e4e7;
+  --link-accent: #111111;
+  --text-on-accent: #ffffff;
+
+  --error: #dc2626;
+  --warning: #71717a;
+  --error-trans: rgba(220, 38, 38, 0.14);
+  --error-bg: #fef2f2;
+  --success: #18181b;
+
+  --idme-bg: #f6f6f6;
+  --idme-surface: #ffffff;
+  --idme-border: #e4e4e7;
+  --idme-text: #111111;
+  --idme-muted: #52525b;
+  --idme-primary: #111111;
+  --idme-primary-dark: #000000;
+  --idme-shadow: 0 12px 26px rgba(0, 0, 0, 0.08);
+  --idme-soft-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+  --idme-radius: 14px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.16);
+  --motion-fast: 150ms;
+  --motion-ui: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --transition: 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --sidebar-width: 280px;
+  --sidebar-width-collapsed: 80px;
+
+  --font-display: "Sora", sans-serif;
+  --font-body: "Sora", sans-serif;
+  --mono:
+    "SF Mono", SF Mono, Consolas, "Liberation Mono", Menlo, Courier, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  font-family: var(--font-body);
+  background: var(--surface-page);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+input,
+select,
+button,
+textarea {
+  font-family: var(--font-body);
+}
+
+/* Unified PageHeader & Home-icon Breadcrumb (matches Users / Clients / Stock & Inventory / Pricing) */
+.taza-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.taza-page-header-copy {
+  min-width: 0;
+}
+
+.taza-page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-primary, #111111);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.taza-page-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted, #52525b);
+  line-height: 1.45;
+}
+
+.taza-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--text-muted, #52525b);
+}
+
+.taza-bc-home-icon {
+  color: var(--text-primary, #111111);
+  flex-shrink: 0;
+}
+
+.taza-bc-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--brand-indigo, #111111);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.taza-bc-link:hover {
+  text-decoration: underline;
+}
+
+.taza-bc-item {
+  color: var(--brand-indigo, #111111);
+  font-weight: 500;
+}
+
+.taza-bc-current {
+  color: var(--text-muted, #52525b);
+  font-weight: 500;
+}
+
+.taza-bc-sep {
+  color: #a1a1aa;
+  flex-shrink: 0;
+}
+
+.taza-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@keyframes mfFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes mfSlide {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--text-muted);
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+html { scroll-behavior: smooth; }
+body, #root { min-width: 0; width: 100%; }
+:where(.dashboard-container, .settings-uniform-page, .profile-page) :is(input, select, textarea) { max-width: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+html[data-ita-font="sora"] { --font-display: "Sora", "Noto Sans Ethiopic", sans-serif; --font-body: "Sora", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="inter"] { --font-display: "Inter", "Noto Sans Ethiopic", sans-serif; --font-body: "Inter", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="poppins"] { --font-display: "Poppins", "Noto Sans Ethiopic", sans-serif; --font-body: "Poppins", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="plus_jakarta"] { --font-display: "Plus Jakarta Sans", "Noto Sans Ethiopic", sans-serif; --font-body: "Plus Jakarta Sans", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="dm_sans"] { --font-display: "DM Sans", "Noto Sans Ethiopic", sans-serif; --font-body: "DM Sans", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="manrope"] { --font-display: "Manrope", "Noto Sans Ethiopic", sans-serif; --font-body: "Manrope", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="nunito"] { --font-display: "Nunito", "Noto Sans Ethiopic", sans-serif; --font-body: "Nunito", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="roboto"] { --font-display: "Roboto", "Noto Sans Ethiopic", sans-serif; --font-body: "Roboto", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="open_sans"] { --font-display: "Open Sans", "Noto Sans Ethiopic", sans-serif; --font-body: "Open Sans", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="lato"] { --font-display: "Lato", "Noto Sans Ethiopic", sans-serif; --font-body: "Lato", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="outfit"] { --font-display: "Outfit", "Noto Sans Ethiopic", sans-serif; --font-body: "Outfit", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="montserrat"] { --font-display: "Montserrat", "Noto Sans Ethiopic", sans-serif; --font-body: "Montserrat", "Noto Sans Ethiopic", sans-serif; }
+html[data-ita-font="merriweather"] { --font-display: "Merriweather", "Noto Sans Ethiopic", Georgia, serif; --font-body: "Merriweather", "Noto Sans Ethiopic", Georgia, serif; }
+html[data-ita-font="jetbrains_mono"] { --font-display: "JetBrains Mono", "Noto Sans Ethiopic", monospace; --font-body: "JetBrains Mono", "Noto Sans Ethiopic", monospace; }
+html[data-ita-font="system"] { --font-display: system-ui, -apple-system, "Segoe UI", "Noto Sans Ethiopic", sans-serif; --font-body: system-ui, -apple-system, "Segoe UI", "Noto Sans Ethiopic", sans-serif; }
+
+html::after {
+  content: ""; position: fixed; inset: 0; z-index: 2147483640; pointer-events: none;
+  background: rgba(0, 0, 0, var(--ita-dimmer, 0));
+}
+
+/* ===== 10 SCOPED MONOCHROME & NEUTRAL WORKSPACE THEMES ===== */
+html[data-ita-theme="warm_paper"] {
+  --brand-dark: #1c1917;
+  --brand-navy: #292524;
+  --brand-indigo: #1c1917;
+  --brand-violet: #44403c;
+  --brand-light: #f3ede3;
+  --surface-page: #f8f5ef;
+  --surface-card: #fffdf9;
+  --surface-elevated: #f5f0e6;
+  --surface-hover: #efe8dc;
+  --surface-modal: #fffdf9;
+  --surface-input: #faf6ef;
+  --surface-header: rgba(255, 253, 249, 0.94);
+  --border-color: #e7e1d6;
+  --border: #e7e1d6;
+  --text-primary: #1c1917;
+  --text-muted: #57534e;
+  --link-accent: #1c1917;
+  --idme-bg: #f8f5ef;
+  --idme-border: #e7e1d6;
+  --idme-primary: #1c1917;
+}
+
+html[data-ita-theme="cool_slate"] {
+  --brand-dark: #0f172a;
+  --brand-navy: #1e293b;
+  --brand-indigo: #0f172a;
+  --brand-violet: #334155;
+  --brand-light: #e2e8f0;
+  --surface-page: #f1f5f9;
+  --surface-card: #ffffff;
+  --surface-elevated: #f8fafc;
+  --surface-hover: #e8eef5;
+  --surface-modal: #ffffff;
+  --surface-input: #f8fafc;
+  --surface-header: rgba(255, 255, 255, 0.94);
+  --border-color: #cbd5e1;
+  --border: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --link-accent: #0f172a;
+  --idme-bg: #f1f5f9;
+  --idme-border: #cbd5e1;
+  --idme-primary: #0f172a;
+}
+
+html[data-ita-theme="sage_mist"] {
+  --brand-dark: #14261c;
+  --brand-navy: #1c3527;
+  --brand-indigo: #14261c;
+  --brand-violet: #2d4d3a;
+  --brand-light: #e4ede7;
+  --surface-page: #f2f5f3;
+  --surface-card: #ffffff;
+  --surface-elevated: #f6faf7;
+  --surface-hover: #eaf1ec;
+  --surface-modal: #ffffff;
+  --surface-input: #f6faf7;
+  --surface-header: rgba(255, 255, 255, 0.94);
+  --border-color: #dce5df;
+  --border: #dce5df;
+  --text-primary: #14261c;
+  --text-muted: #485e52;
+  --link-accent: #14261c;
+  --idme-bg: #f2f5f3;
+  --idme-border: #dce5df;
+  --idme-primary: #14261c;
+}
+
+html[data-ita-theme="sandstone"] {
+  --brand-dark: #1f1c18;
+  --brand-navy: #332e27;
+  --brand-indigo: #1f1c18;
+  --brand-violet: #4b443a;
+  --brand-light: #ebe5db;
+  --surface-page: #f5f2ec;
+  --surface-card: #fcfbf8;
+  --surface-elevated: #f1ece2;
+  --surface-hover: #e9e3d7;
+  --surface-modal: #fcfbf8;
+  --surface-input: #f7f4ee;
+  --surface-header: rgba(252, 251, 248, 0.94);
+  --border-color: #e2ddd3;
+  --border: #e2ddd3;
+  --text-primary: #1f1c18;
+  --text-muted: #5b5449;
+  --link-accent: #1f1c18;
+  --idme-bg: #f5f2ec;
+  --idme-border: #e2ddd3;
+  --idme-primary: #1f1c18;
+}
+
+/* ===== SHARED DARK THEME BASE (BLACK & CHARCOAL VARIANTS) ===== */
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"], [data-ita-theme="obsidian"], [data-ita-theme="midnight_slate"], [data-ita-theme="forest_noir"]) {
+  --brand-dark: #0a0a0a;
+  --brand-navy: #141414;
+  --brand-indigo: #262626;
+  --brand-violet: #3f3f46;
+  --brand-light: #141414;
+  --surface-page: #0c0c0c;
+  --surface-card: #141414;
+  --surface-elevated: #1c1c1c;
+  --surface-hover: #262626;
+  --surface-modal: #141414;
+  --surface-input: #0e0e0e;
+  --surface-header: rgba(14, 14, 14, 0.94);
+  --border-color: #2e2e2e;
+  --border: #2e2e2e;
+  --input-bg: #0e0e0e;
+  --text-primary: #ffffff;
+  --text-muted: #a1a1aa;
+  --link-accent: #ffffff;
+  --white: #ffffff;
+  --text-on-accent: #ffffff;
+  --error-bg: rgba(220, 38, 38, 0.16);
+  --idme-bg: #0c0c0c;
+  --idme-surface: #141414;
+  --idme-border: #2e2e2e;
+  --idme-text: #ffffff;
+  --idme-muted: #a1a1aa;
+  --idme-primary: #262626;
+  --idme-primary-dark: #000000;
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 18px 46px rgba(0, 0, 0, 0.72);
+  color-scheme: dark;
+}
+
+html[data-ita-theme="midnight_slate"] {
+  --brand-dark: #0b111b;
+  --surface-page: #0f1724;
+  --surface-card: #162032;
+  --surface-elevated: #1e293b;
+  --surface-hover: #263449;
+  --surface-modal: #162032;
+  --surface-input: #0d1522;
+  --surface-header: rgba(15, 23, 36, 0.94);
+  --border-color: #293548;
+  --border: #293548;
+}
+
+html[data-ita-theme="forest_noir"] {
+  --brand-dark: #08100c;
+  --surface-page: #0a120e;
+  --surface-card: #111c16;
+  --surface-elevated: #17271e;
+  --surface-hover: #20352a;
+  --surface-modal: #111c16;
+  --surface-input: #09110d;
+  --surface-header: rgba(10, 18, 14, 0.94);
+  --border-color: #22352b;
+  --border: #22352b;
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(body, #root, .page-content, .dashboard-container) {
+  background: var(--surface-page);
+  color: var(--text-primary);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .header-section {
+  background: var(--surface-header);
+  border-color: var(--border-color);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(.notification-btn, .user-profile, .animated-icon-btn) {
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(.user-profile:hover, .notification-btn:hover) {
+  background-color: var(--surface-hover);
+  border-color: var(--brand-indigo);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(
+  .profile-section, .ita-export-toolbar, .settings-uniform-page, .settings-tabs,
+  .finance-page, .card, .permissions-card, .job-table-card, .sk-table-card,
+  .customers-table-card, .users-table-card, .machines-table-card, .al-table-card,
+  .backup-card, .stock-alert-card
+) {
+  background-color: var(--surface-card);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(
+  .finance-stat-card, .finance-table-card, .finance-summary-card, .finance-panel,
+  .finance-table-panel, .finance-detail-card, .finance-chart-card, .finance-document-card,
+  .ui-card, .ui-table-card, .ui-stat-card, .ui-filter-card, .dashboard-card,
+  .reports-card, .settings-card, .finance-filter-card, .job-tabs, .job-search-wrap
+) {
+  background-color: var(--surface-card);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(
+  .jobOrderModal-container, .ita-quick-section, .searchableSelect-dropdown,
+  .idme-modal-container, .idme-modal-header, .idme-modal-section,
+  .cfm-container, .jdm-modal, .al-modal, .cm-modal, .sgm-modal, .zprm-modal,
+  .stock-modal, .machine-modal, .user-modal, .ita-danger-modal
+) {
+  background-color: var(--surface-modal);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(
+  .jobOrderModal-header, .jobOrderModal-footer, .jobOrderModal-remainingBox,
+  .ita-quick-remaining, .ita-job-advanced-toggle, .jdm-header, .jdm-footer, .jdm-price-card
+) {
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(
+  .jobOrderModal-label, .jobOrderModal-title, .jobOrderModal-sectionHeading,
+  .al-page__heading h1, .al-modal__title, .jdm-title, .jdm-section-title,
+  .jdm-price-total, .jobOrderModal-remainingBox strong, .ita-quick-remaining strong
+) {
+  color: var(--text-primary);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(
+  .jobOrderModal-input, .jobOrderModal-select, .jobOrderModal-textarea, .jobOrderModal-dateInput,
+  .searchableSelect-trigger, .ita-appearance-grid select, .pf-input,
+  .ui-input, .ui-select, .ui-filter-card input, .ui-filter-card select,
+  .idme-modal-input, .idme-modal-select, .idme-modal-textarea,
+  .cfm-input, .cfm-select, .job-search, .finance-machine-search,
+  .finance-machine-field input, .finance-machine-field select
+) {
+  background-color: var(--surface-input);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .jobOrderModal-inputReadOnly {
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(
+  .jobOrderModal-btnGhost, .idme-modal-btn-secondary, .ui-secondary-btn,
+  .dashboard-action.secondary, .reports-action.secondary, .settings-action.secondary,
+  .btn-discard-permissions, .finance-machine-reset-btn
+) {
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(.job-id-link, .finance-link-cell, .ui-breadcrumb, .dashboard-uniform-head p, .reports-uniform-head p, .settings-uniform-head p) {
+  color: var(--link-accent) !important;
+}
+
+/* Guarantee readable dark-mode table headers, cells, and row hovers across every table */
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(table th, .finance-table th, .ui-table th, .job-table th) {
+  background-color: var(--surface-elevated);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(table td, .finance-table td, .ui-table td, .job-table td) {
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) table tbody tr:hover {
+  background-color: var(--surface-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) table tbody tr:hover td {
+  color: var(--text-primary) !important;
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .jobOrderModal-comboboxList {
+  background-color: var(--surface-modal);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .jobOrderModal-comboboxItem:hover {
+  background-color: var(--surface-hover);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .searchableSelect-option:hover,
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .searchableSelect-option.selected {
+  background-color: var(--surface-hover);
+}
+
+/* Distinct modal elevation & shape across light and dark themes */
+:is(.idme-modal-container, .jobOrderModal-container, .cfm-container, .jdm-modal, .al-modal, .cm-modal, .sgm-modal, .zprm-modal, .ita-danger-modal) {
+  border-radius: 18px !important;
+  border: 1px solid var(--border-color, #e4e4e7);
+  border-top: 3px solid var(--brand-indigo, #111111);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.14) !important;
+}
+
+:is(.idme-modal-overlay, .jobOrderModal-overlay, .cfm-overlay, .jdm-overlay, .al-modal-overlay) {
+  backdrop-filter: blur(6px);
+}
+
+/* Section 2: Global smooth motion, focus-visible rings, subtle scrollbars & reduced-motion support */
+@keyframes itaFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ita-tab-panel {
+  animation: itaFadeIn var(--motion-ui, 240ms) var(--ease-out, ease-out);
+}
+
+@keyframes itaRowHighlight {
+  0% {
+    background-color: rgba(17, 17, 17, 0.12);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.ita-row-updated > td {
+  animation: itaRowHighlight 2s var(--ease-out, ease-out);
+}
+
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand-indigo, #111111);
+  outline-offset: 2px;
+}
+
+:is(.idme-modal-btn-primary, .job-btn-add, .att-btn-primary, .finance-btn-primary, .btn-primary):not(:disabled):active {
+  transform: scale(0.98);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) * {
+  scrollbar-color: rgba(124, 179, 255, 0.28) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print { html::after { display: none; } }

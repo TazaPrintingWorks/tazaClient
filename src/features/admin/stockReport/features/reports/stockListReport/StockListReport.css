@@ -1,0 +1,65 @@
+.stk-inv-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.stk-inv-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.stk-inv-header-content h2 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.stk-inv-header-content p {
+  font-size: 0.775rem;
+  color: #94a3b8;
+  margin-top: 0.25rem;
+}
+
+.stk-inv-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (min-width: 640px) {
+  .stk-inv-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .stk-inv-kpi-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Card and Table spacing */
+.stk-inv-card {
+  background-color: white;
+  border-radius: 1rem;
+  border: 1px solid #f1f5f9;
+  padding: 1.25rem;
+}
+
+/* Responsive adjustment for table containers */
+.stk-inv-container .report-table-wrapper {
+  background: white;
+  border-radius: 1rem;
+  border: 1px solid #f1f5f9;
+  padding: 1rem;
+}
+
+/* Responsive report filters; keep all controls within the content width. */
+.ita-stock-remote-filters{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;min-width:0;max-width:100%;}
+.ita-stock-remote-filters .stk-date-selector{min-width:0;max-width:100%;}
+@media(max-width:620px){.ita-stock-remote-filters{justify-content:flex-start;width:100%;}}

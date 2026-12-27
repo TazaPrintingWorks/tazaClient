@@ -1,0 +1,286 @@
+/*
+  TEAM NOTE (me): table/filters/pagination/badges section is new — Users.jsx
+  farms those out to its own child components (UsersTable, UsersFilterBar,
+  UsersPagination) which I don't have the CSS for, so rather than duplicate
+  guesses I built this section from scratch using the exact same tokens
+  Users.css already defines (--brand-indigo, --shadow-md, --radius-md, the
+  26px/14px/13px rhythm). page-header/stats-row/breadcrumb classes below are
+  intentionally left OUT of this file — Customers.jsx now reuses Users.css's
+  copies of those directly, so there's one source of truth instead of two.
+*/
+
+.table-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+/* ── Filters row ── */
+.table-filters {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.table-filters input,
+.table-filters select {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 13px;
+  outline: none;
+}
+
+.table-filters input:focus,
+.table-filters select:focus {
+  border-color: var(--brand-indigo);
+  box-shadow: 0 0 0 3px rgba(50, 103, 248, 0.12);
+}
+
+.table-filters button {
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--brand-indigo);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ── Table ── */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table-card table {
+  width: 100%;
+  min-width: 1080px;
+  border-collapse: collapse;
+}
+
+.table-card thead {
+  background: #f8fafc;
+}
+
+.table-card th,
+.table-card td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table-card th {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.table-card td {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.table-card tbody tr:hover {
+  background: var(--surface-hover, #f9fafb);
+}
+
+.empty-row {
+  text-align: center !important;
+  padding: 32px 0 !important;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* ── Badges (customer type / status) ── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.badge-advert {
+  background: #d6f8df;
+  color: #0f8f45;
+}
+.badge-direct {
+  background: #fff1d6;
+  color: #b76b00;
+}
+.badge-active {
+  background: #d6f8df;
+  color: #0f8f45;
+}
+.badge-inactive {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+/* ── Row actions ── */
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.row-action-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border-color, var(--border));
+  border-radius: 7px;
+  background: var(--surface-card, #ffffff);
+  color: var(--link-accent, var(--brand-indigo));
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.row-action-btn:hover {
+  background: var(--surface-hover, #f3f6ff);
+  transform: translateY(-1px);
+}
+
+.row-action-btn--danger {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.row-action-btn--danger:hover {
+  background: rgba(239, 68, 68, 0.12);
+}
+
+/* ── Pagination ── */
+.table-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pagination-info {
+  flex: 1 1 220px;
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pagination-controls button {
+  min-width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--white);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pagination-controls button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pagination-controls button.active {
+  border-color: var(--brand-indigo);
+  background: var(--brand-indigo);
+  color: var(--white);
+}
+
+.pagination-page-size select {
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--input-bg);
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+/* ── Mobile — same 768px breakpoint pattern as Users.css/Machines.css ── */
+@media (max-width: 768px) {
+  .table-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .table-card table {
+    min-width: 900px;
+  }
+
+  .table-pagination {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pagination-controls {
+    justify-content: center;
+  }
+
+  .pagination-page-size {
+    display: flex;
+    justify-content: center;
+  }
+}
+
+/* === TEAM NOTE (me): same page-overflow fix Machines.css already needed —
+   without this, the 1080px table pushes the whole page wider than the
+   viewport instead of scrolling only inside the table card, which is what
+   was shoving content under the sidebar. === */
+.users-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.table-card {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto !important;
+}

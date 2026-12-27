@@ -1,0 +1,164 @@
+/* CustomerFormModal.css — cfm- prefix, same shape as UserFormModal's ufm- classes */
+
+.cfm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 27, 62, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.cfm-container {
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: var(--shadow-lg);
+}
+
+.cfm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--white);
+}
+
+.cfm-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.cfm-close {
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+.cfm-close:hover {
+  background: var(--error-bg);
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.cfm-form {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cfm-row {
+  display: flex;
+  gap: 14px;
+}
+
+.cfm-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.cfm-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cfm-input,
+.cfm-select {
+  height: 40px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  padding: 0 12px;
+  font-size: 14px;
+  color: var(--text-primary);
+  outline: none;
+  width: 100%;
+}
+
+.cfm-input:focus,
+.cfm-select:focus {
+  border-color: var(--brand-indigo);
+  box-shadow: 0 0 0 3px rgba(50, 103, 248, 0.12);
+  background: var(--white);
+}
+
+.cfm-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.cfm-btn-cancel {
+  padding: 9px 20px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cfm-btn-cancel:hover {
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+
+.cfm-btn-submit {
+  padding: 9px 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--brand-indigo);
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(50, 103, 248, 0.3);
+}
+.cfm-btn-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+/* error styles matches ufm-input--error/ufm-error from the User modal exactly: */
+.cfm-input--error {
+  border-color: var(--error) !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1) !important;
+}
+.cfm-error {
+  font-size: 12px;
+  color: var(--error);
+  font-weight: 500;
+}
+@media (max-width: 640px) {
+  .cfm-row {
+    flex-direction: column;
+  }
+}
+
+.cfm-container { scroll-behavior: smooth; }
+.cfm-container :is(button, input, select):focus-visible { outline: 2px solid #3567f5; outline-offset: 2px; }
+.cfm-container button:not(:disabled) { transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease; }
+.cfm-container button:not(:disabled):hover { transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .cfm-container { scroll-behavior: auto; } .cfm-container button { transition: none; } }

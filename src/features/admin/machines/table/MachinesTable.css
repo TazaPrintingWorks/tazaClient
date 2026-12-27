@@ -1,0 +1,187 @@
+.mach-scroll-wrapper {
+  width: 100%;
+}
+
+.mach-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+/* ── Header ── */
+.mach-header-row {
+  border-bottom: 1.5px solid var(--border);
+}
+
+.mach-th {
+  padding: 11px 14px;
+  background: var(--input-bg);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.55px;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.mach-th:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+.mach-th:last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+/* ── Rows ── */
+.mach-row {
+  border-bottom: 1px solid var(--border);
+  transition: background var(--transition);
+}
+
+.mach-row:last-child {
+  border-bottom: none;
+}
+.mach-row:hover {
+  background: var(--surface-hover, #f5f7ff);
+}
+
+.mach-td {
+  padding: 12px 14px;
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+/* ── Cell variants ── */
+.mach-td-code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand-indigo);
+}
+
+.mach-td-name {
+  font-weight: 600;
+}
+
+.mach-td-muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* ── Notes cell with tooltip ── */
+.mach-note-cell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 140px;
+  cursor: default;
+}
+
+.mach-note-text {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+  font-size: 13px;
+  color: var(--text-muted);
+  border-bottom: 1px dashed var(--border);
+}
+
+.mach-note-tooltip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--brand-dark, #111111);
+  color: #ffffff;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  white-space: normal;
+  width: max-content;
+  max-width: 240px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  z-index: 100;
+  pointer-events: none;
+}
+
+.mach-note-tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: var(--brand-dark);
+}
+
+.mach-note-cell:hover .mach-note-tooltip {
+  display: block;
+  animation: machTooltipFade 0.15s ease;
+}
+
+@keyframes machTooltipFade {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* ── Action buttons ── */
+.mach-action-cell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mach-action-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  border: 1.5px solid var(--border);
+  background: var(--white);
+  cursor: pointer;
+  transition: all var(--transition);
+  flex-shrink: 0;
+}
+
+.mach-action-view {
+  color: var(--brand-indigo);
+}
+.mach-action-edit {
+  color: #3b82f6;
+}
+.mach-action-delete {
+  color: var(--error);
+}
+
+.mach-action-view:hover {
+  background: var(--brand-light);
+  border-color: var(--brand-indigo);
+}
+.mach-action-edit:hover {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
+.mach-action-delete:hover {
+  background: var(--error-bg);
+  border-color: var(--error);
+}
+
+/* ── Empty state ── */
+.mach-empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}

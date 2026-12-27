@@ -1,0 +1,143 @@
+/* Card wrapper — matches .mp-table-card styling used elsewhere on the Machines page */
+.msa-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  position: relative; /* needed so the loading overlay below can absolutely-position itself */
+}
+
+/* Header row: title on the left, secondary "due for service" callout on the right */
+.msa-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.msa-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* Small pill highlighting machines whose next_service is due/overdue */
+.msa-due-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: #fef3c7; /* same amber used for "inactive" status badge, keeps palette consistent */
+  color: #92400e;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Secondary meta line: total live fleet + soft-deleted count */
+.msa-meta {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.msa-meta strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+/* Breakdown list container */
+.msa-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* One row per status (active / inactive / maintenance / retired) */
+.msa-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.msa-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+/* Status label with its colored dot, mirrors MachineStatusBadge color scheme */
+.msa-row-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-transform: capitalize;
+}
+
+.msa-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.msa-row-value {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums; /* keeps counts/percentages visually aligned */
+}
+
+/* Progress-bar track + fill, used instead of a charting library so this widget
+   has zero new dependencies */
+.msa-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 6px;
+  background: var(--input-bg);
+  overflow: hidden;
+}
+
+.msa-bar-fill {
+  height: 100%;
+  border-radius: 6px;
+  transition: width 0.3s ease;
+}
+
+/* Empty / loading / error states */
+.msa-empty {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+
+.msa-error {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.msa-loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--text-muted);
+}

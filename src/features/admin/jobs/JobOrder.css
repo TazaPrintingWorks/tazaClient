@@ -1,0 +1,624 @@
+/* Job Order list screen — restyled to match the Machines page design system
+   (Machines.css / MachinesTable.css / MachinesPagination.css) instead of the
+   old hardcoded hex-color version. Same CSS custom properties, same card
+   shadows/radius, same table row/action-button treatment. */
+
+.job-page {
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+/* ── Header — matches .mp-page-header exactly ── */
+.job-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.job-page-title {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.job-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.job-breadcrumb-home {
+  color: var(--brand-indigo);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.job-breadcrumb-home:hover {
+  text-decoration: underline;
+}
+
+.job-bc-current {
+  color: var(--text-muted);
+}
+
+.job-btn-add {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 20px;
+  background: var(--brand-indigo);
+  color: var(--white);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(17, 17, 17, 0.16);
+  transition:
+    opacity var(--transition),
+    transform var(--transition),
+    box-shadow var(--transition);
+  white-space: nowrap;
+}
+
+.job-btn-add:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(17, 17, 17, 0.22);
+}
+
+.job-stats-row {
+  display: grid;
+  /* Automatically fits as many cards per row as possible, 
+     wrapping them cleanly when screen space shrinks */
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+/* Optional: Clean up direct child styling if flex overrides are no longer needed */
+.job-stats-row > * {
+  width: 100%;
+}
+
+/* ── Search bar ── */
+.job-search-wrap {
+  position: relative;
+  max-width: 320px;
+  margin-left: auto;
+}
+
+.job-search-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.job-search {
+  width: 100%;
+  height: 38px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  padding: 0 12px 0 34px;
+  font-size: 13.5px;
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  outline: none;
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
+}
+
+.job-search::placeholder {
+  color: #b0b8c9;
+}
+
+.job-search:focus {
+  border-color: var(--brand-indigo);
+  box-shadow: 0 0 0 3px rgba(50, 103, 248, 0.1);
+  background: var(--white);
+}
+
+/* ── Status tabs — same underline-tab pattern as the Machine page's
+   Management/Analytics tabs (.mp-tabs), reused here for status filtering ── */
+.job-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1.5px solid var(--border-color, var(--border));
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.job-tabs button {
+  padding: 10px 16px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition:
+    color var(--transition),
+    border-color var(--transition);
+  white-space: nowrap;
+}
+
+.job-tabs button:hover {
+  color: var(--brand-indigo);
+}
+
+.job-tabs button.active {
+  color: var(--brand-indigo);
+  border-bottom-color: var(--brand-indigo);
+}
+
+/* ── Table card — same shell as .mp-table-card ── */
+.job-table-card {
+  background: var(--surface-card, #ffffff);
+  border: 1px solid var(--border-color, var(--border));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  position: relative;
+}
+
+.job-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  position: relative;
+  min-height: 60px;
+}
+
+/* ── Table — same visual language as .mach-table ── */
+.job-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  min-width: 1040px;
+}
+
+.job-table thead tr {
+  border-bottom: 1.5px solid var(--border-color, var(--border));
+}
+
+.job-table th {
+  padding: 11px 14px;
+  background: var(--surface-elevated, var(--input-bg));
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.55px;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.job-table tbody tr {
+  border-bottom: 1px solid var(--border-color, var(--border));
+  transition: background var(--transition);
+}
+
+.job-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.job-table tbody tr:hover {
+  background: var(--surface-hover, #f5f7ff);
+}
+
+.job-table td {
+  padding: 12px 14px;
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.job-td-id {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.job-td-type {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+
+.job-id-link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--link-accent, var(--brand-indigo));
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.job-id-link:hover {
+  text-decoration: underline;
+}
+
+.job-td-muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* ── Status badge — same shape/language as MachineStatusBadge, colors kept
+   per-status but restyled to the pill shape used across the rest of the app ── */
+.job-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  letter-spacing: 0.2px;
+}
+
+.job-status-btn {
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.job-status-btn:hover {
+  transform: translateY(-1px);
+  border-color: currentColor;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+}
+
+.job-payment-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.job-payment-pill--paid {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+
+.job-payment-pill--partial {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+
+.job-payment-pill--unpaid {
+  background: rgba(239, 68, 68, 0.16);
+  color: #ef4444;
+}
+
+.job-payment-pill--credit {
+  background: rgba(99, 102, 241, 0.16);
+  color: #262626;
+}
+
+.job-payment-pill--btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 130ms ease, box-shadow 130ms ease, border-color 130ms ease;
+}
+
+.job-payment-pill--btn:hover {
+  transform: translateY(-1px);
+  border-color: currentColor;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.1);
+}
+
+.job-payment-popover-card {
+  width: min(460px, calc(100vw - 24px));
+}
+
+.job-status-popover-card {
+  width: min(420px, calc(100vw - 24px));
+  background: var(--surface-modal, #ffffff);
+  color: var(--text-primary, #111827);
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-top: 3px solid var(--brand-indigo, #111111);
+  border-radius: 18px;
+  box-shadow: 0 28px 70px rgba(4, 10, 28, 0.38);
+  overflow: hidden;
+  animation: idmeModalSlide 0.18s ease;
+}
+
+.job-status-option-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.job-status-option-btn {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: var(--surface-elevated, #f8fafc);
+  color: var(--text-primary, #111827);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.job-status-option-btn:hover {
+  border-color: var(--brand-indigo, #111111);
+  background: var(--surface-hover, #eef4ff);
+}
+
+.job-status-option-btn.active {
+  border-color: var(--brand-indigo, #111111);
+  background: var(--brand-indigo, #111111);
+  color: #ffffff;
+}
+
+.job-status.completed,
+.job-status.delivered,
+.job-status.approved {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.job-status.pending,
+.job-status.credit {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.job-status.in-design,
+.job-status.in-production {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.job-status.cancelled,
+.job-status.rejected {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* ── Row actions — same button treatment as .mach-action-btn ── */
+.job-action-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.job-action-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  border: 1.5px solid var(--border-color, var(--border));
+  background: var(--surface-card, #ffffff);
+  cursor: pointer;
+  transition: all var(--transition);
+  flex-shrink: 0;
+}
+
+.job-action-view {
+  color: var(--brand-indigo);
+}
+
+.job-action-edit {
+  color: #3b82f6;
+}
+
+.job-action-delete {
+  color: var(--error);
+}
+
+.job-action-view:hover {
+  background: var(--brand-light);
+  border-color: var(--brand-indigo);
+}
+
+.job-action-edit:hover {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
+
+.job-action-delete:hover {
+  background: var(--error-bg);
+  border-color: var(--error);
+}
+
+/* ── Empty / loading states — same as .mach-empty ── */
+.job-empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.job-inline-spinner {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  margin: 14px auto;
+  border: 3px solid var(--border);
+  border-top-color: var(--brand-indigo);
+  border-radius: 50%;
+  animation: job-spin 0.8s linear infinite;
+}
+
+@keyframes job-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Pagination — identical structure/classes as MachinesPagination.css
+   (.mp-bar / .mp-controls / .mp-btn / .mp-size-select), reused verbatim so
+   both pages' pagination bars are pixel-identical ── */
+.mp-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mp-info {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.mp-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mp-btn {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 7px;
+  background: var(--white);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition);
+}
+
+.mp-btn:hover:not(:disabled):not(.active) {
+  background: var(--brand-light);
+  border-color: var(--brand-indigo);
+  color: var(--brand-indigo);
+}
+
+.mp-btn.active {
+  background: var(--brand-indigo);
+  border-color: var(--brand-indigo);
+  color: var(--white);
+  box-shadow: 0 2px 8px rgba(50, 103, 248, 0.3);
+}
+
+.mp-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.mp-size-select {
+  height: 32px;
+  border: 1.5px solid var(--border);
+  border-radius: 7px;
+  background: var(--input-bg);
+  padding: 0 10px;
+  font-size: 13px;
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  cursor: pointer;
+  outline: none;
+  transition: border-color var(--transition);
+}
+
+.mp-size-select:focus {
+  border-color: var(--brand-indigo);
+}
+
+/* ── Responsive ── */
+@media (max-width: 900px) {
+  .job-page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .job-btn-add {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .job-search-wrap {
+    max-width: none;
+    margin-left: 0;
+  }
+
+  .job-table {
+    min-width: 760px;
+  }
+}
+
+
+@media (max-width: 640px) {
+  .job-page {
+    gap: 14px;
+  }
+
+  .job-page-title {
+    font-size: 22px;
+  }
+
+  .job-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .job-table-card > div:first-child {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  .job-tabs {
+    margin-left: 12px !important;
+    margin-right: 12px !important;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: thin;
+  }
+
+  .job-tabs button {
+    flex: 0 0 auto;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .job-table-scroll {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mp-bar {
+    padding: 12px;
+  }
+}

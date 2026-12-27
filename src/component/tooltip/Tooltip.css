@@ -1,0 +1,49 @@
+.ita-tooltip-anchor {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.ita-tooltip-bubble {
+  position: fixed;
+  z-index: 10050;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #111111;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 24px rgba(17, 17, 17, 0.28);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  max-width: 260px;
+  white-space: normal;
+  word-break: break-word;
+  pointer-events: none;
+  animation: itaTooltipFade 0.14s ease-out;
+}
+
+.ita-tooltip-bubble--top {
+  transform: translate(-50%, -100%);
+}
+
+.ita-tooltip-bubble--bottom {
+  transform: translate(-50%, 0);
+}
+
+.ita-tooltip-bubble--right {
+  transform: translate(0, -50%);
+}
+
+.ita-tooltip-bubble--left {
+  transform: translate(-100%, -50%);
+}
+
+@keyframes itaTooltipFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

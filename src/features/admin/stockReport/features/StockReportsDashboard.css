@@ -1,0 +1,11 @@
+.stock-reports-container {
+  display: flex;
+  min-height: 100vh;
+}
+
+.report-content-wrapper {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

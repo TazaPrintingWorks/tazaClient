@@ -1,0 +1,376 @@
+/*
+  TEAM NOTE — Customer create/update/profile style only.
+  This file keeps the existing customer form components and API behavior intact.
+  The changes only harmonize spacing, responsiveness, and card/table styling with User/Machine pages.
+*/
+.customer-form-page,
+.customer-profile-page {
+  width: 100%;
+  min-height: calc(100vh - 76px);
+  padding: 22px 28px 32px;
+  background: transparent;
+  color: var(--text-primary, #111827);
+  font-family: var(--font-body, "Sora", "Inter", Arial, sans-serif);
+  overflow-x: hidden;
+}
+
+.customer-form-title,
+.customer-profile-title {
+  margin: 0 0 6px;
+  font-family: var(--font-display, inherit);
+  font-size: 26px;
+  line-height: 1.2;
+  color: var(--text-primary, #111827);
+  font-weight: 800;
+}
+
+.customer-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 24px;
+  font-size: 13px;
+  color: var(--text-muted, #6b7280);
+  font-weight: 700;
+}
+
+.customer-breadcrumb span {
+  color: var(--brand-indigo, #111111);
+}
+.customer-breadcrumb b {
+  color: #111827;
+  font-size: 18px;
+  line-height: 1;
+}
+.customer-breadcrumb strong {
+  color: var(--text-primary, #111827);
+}
+
+.customer-form-card {
+  width: min(100%, 980px);
+  margin: 0 auto;
+  padding: 28px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: var(--radius-md, 12px);
+  background: #ffffff;
+  box-shadow: var(--shadow-md, 0 4px 16px rgba(0, 0, 0, 0.08));
+}
+
+.customer-form-card h2 {
+  margin: 0 0 26px;
+  color: var(--text-primary, #111827);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.customer-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 48px;
+}
+
+.customer-form-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.customer-form-field label {
+  color: #111827;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.customer-form-field input,
+.customer-form-field select,
+.customer-form-field textarea {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  border: 1px solid #dfe5f0;
+  border-radius: var(--radius-sm, 8px);
+  background: #ffffff;
+  color: var(--text-primary, #111827);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 14px;
+  outline: none;
+}
+
+.customer-form-field textarea {
+  height: 82px;
+  padding-top: 12px;
+  resize: vertical;
+}
+
+.customer-form-field input:focus,
+.customer-form-field select:focus,
+.customer-form-field textarea:focus {
+  border-color: var(--brand-indigo, #111111);
+  box-shadow: 0 0 0 3px rgba(50, 103, 248, 0.12);
+}
+
+.customer-form-field.full-width {
+  grid-column: 1 / -1;
+}
+
+.customer-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 18px;
+  margin-top: 28px;
+}
+
+.customer-form-actions button {
+  min-width: 96px;
+  height: 42px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+/* TEAM NOTE (me): Back button — same visual weight as the Cancel buttons */
+.customer-back-btn {
+  margin: 0 auto 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: var(--radius-sm, 8px);
+  background: #ffffff;
+  color: var(--brand-indigo, #111111);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  position: right;
+}
+.customer-back-btn:hover {
+  background: var(--brand-light, #f4f4f5);
+}
+
+.customer-form-cancel {
+  border: 1px solid #dfe5f0;
+  background: #ffffff;
+  color: var(--brand-indigo, #111111);
+}
+
+.customer-form-save {
+  border: none;
+  background: var(--brand-indigo, #111111);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(50, 103, 248, 0.28);
+}
+
+.customer-form-save:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.customer-form-error {
+  width: min(100%, 980px);
+  margin: 0 auto 14px;
+  padding: 12px 14px;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-sm, 8px);
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.customer-profile-summary-card,
+.customer-profile-kpi-row,
+.customer-profile-tabs,
+.customer-profile-detail-grid {
+  width: min(100%, 980px);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.customer-profile-summary-card {
+  padding: 22px 24px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: var(--radius-md, 12px);
+  background: #ffffff;
+  box-shadow: var(--shadow-md, 0 4px 16px rgba(0, 0, 0, 0.08));
+}
+
+.customer-profile-avatar {
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #f4f4f5;
+  color: var(--brand-indigo, #111111);
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.customer-profile-main h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 800;
+}
+.customer-profile-main p {
+  margin: 3px 0;
+  font-size: 13px;
+  color: #374151;
+}
+
+.customer-profile-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+}
+.customer-profile-actions button {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid #dfe5f0;
+  background: #ffffff;
+  color: var(--brand-indigo, #111111);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.customer-profile-actions button.primary {
+  border: none;
+  background: var(--brand-indigo, #111111);
+  color: #ffffff;
+}
+
+.customer-profile-kpi-row {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.customer-profile-kpi {
+  min-height: 74px;
+  padding: 14px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: var(--radius-sm, 8px);
+  background: #ffffff;
+  box-shadow: var(--shadow-md, 0 4px 16px rgba(0, 0, 0, 0.08));
+  text-align: center;
+}
+.customer-profile-kpi span {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted, #6b7280);
+  font-weight: 700;
+}
+.customer-profile-kpi strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 18px;
+  font-weight: 900;
+  color: #111827;
+}
+.customer-profile-kpi small {
+  display: block;
+  margin-top: 5px;
+  font-size: 10px;
+  color: var(--text-muted, #6b7280);
+}
+.customer-profile-kpi.green strong {
+  color: #10b981;
+}
+.customer-profile-kpi.red strong {
+  color: #ef4444;
+}
+
+.customer-profile-tabs {
+  margin-top: 24px;
+  margin-bottom: 18px;
+  display: flex;
+  gap: 28px;
+  overflow-x: auto;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.customer-profile-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.customer-profile-detail-table {
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: var(--radius-md, 12px);
+  background: #ffffff;
+  box-shadow: var(--shadow-md, 0 4px 16px rgba(0, 0, 0, 0.08));
+  overflow: hidden;
+}
+
+.customer-profile-detail-table p {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  min-height: 44px;
+  margin: 0;
+  align-items: center;
+  border-bottom: 1px solid #edf1f7;
+  font-size: 13px;
+}
+.customer-profile-detail-table p:last-child {
+  border-bottom: none;
+}
+.customer-profile-detail-table span {
+  padding-left: 16px;
+  color: #6b7280;
+  font-weight: 800;
+}
+.customer-profile-detail-table strong {
+  padding: 0 16px;
+  color: #111827;
+  font-weight: 700;
+}
+
+@media (max-width: 1020px) {
+  .customer-profile-kpi-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .customer-form-page,
+  .customer-profile-page {
+    padding: 16px;
+  }
+  .customer-form-grid,
+  .customer-profile-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .customer-form-actions,
+  .customer-profile-actions {
+    flex-direction: column-reverse;
+  }
+  .customer-form-actions button,
+  .customer-profile-actions button {
+    width: 100%;
+  }
+  .customer-profile-summary-card {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .customer-profile-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .customer-profile-kpi-row {
+    grid-template-columns: 1fr;
+  }
+  .customer-profile-detail-table p {
+    grid-template-columns: 120px 1fr;
+  }
+}

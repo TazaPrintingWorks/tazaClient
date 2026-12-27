@@ -1,0 +1,116 @@
+.geo-distribution-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 22px;
+  margin-top: 24px;
+}
+
+.geo-distribution-section__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.geo-distribution-section__title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.geo-distribution-section__subtitle {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.geo-distribution-section__controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.geo-distribution-section__body {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.geo-distribution-section__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 56px 24px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.geo-distribution-section__state h3 {
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+.geo-distribution-section__state p {
+  font-size: 13.5px;
+  max-width: 360px;
+}
+
+.geo-distribution-section__state button {
+  margin-top: 6px;
+  border: 1px solid var(--brand-indigo);
+  background: var(--white);
+  color: var(--brand-indigo);
+  border-radius: var(--radius-sm);
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.geo-distribution-section__state button:hover {
+  background: var(--brand-indigo);
+  color: var(--white);
+}
+
+.geo-distribution-section__skeleton {
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+    90deg,
+    var(--input-bg) 25%,
+    #f0f1f5 37%,
+    var(--input-bg) 63%
+  );
+  background-size: 400% 100%;
+  animation: geo-distribution-shimmer 1.4s ease infinite;
+}
+
+.geo-distribution-section__skeleton--map {
+  flex: 0.9;
+  min-width: 0;
+  height: 480px;
+}
+
+.geo-distribution-section__skeleton--table {
+  flex: 1.5;
+  min-width: 420px;
+  height: 480px;
+}
+
+@keyframes geo-distribution-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}

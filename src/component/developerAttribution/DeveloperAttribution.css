@@ -1,0 +1,33 @@
+.ita-dev-attribution {
+  font-size: 11.5px;
+  font-weight: 300;
+  letter-spacing: 0.015em;
+  color: var(--text-muted, #94a3b8);
+  opacity: 0.72;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ita-dev-attribution--inline {
+  display: inline-block;
+  margin-left: 8px;
+}
+
+.ita-dev-attribution__link {
+  color: inherit;
+  font-weight: 300;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition:
+    opacity 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.ita-dev-attribution__link:hover,
+.ita-dev-attribution__link:focus-visible {
+  opacity: 1;
+  color: var(--link-accent, #262626);
+  border-bottom-color: currentColor;
+  outline: none;
+}

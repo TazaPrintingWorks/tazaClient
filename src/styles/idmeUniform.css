@@ -1,0 +1,355 @@
+/*
+  ITA uniform module UI layer
+  --------------------------------
+  Scope: pages other than Users and Machines.
+  Reason: the User and Machines pages became the approved design reference;
+  these shared classes make Dashboard, Customers, Jobs, Inventory, Stock,
+  Finance, Reports, and Settings follow the same spacing, table, card,
+  button, and responsive behavior without changing service/business logic.
+*/
+
+.ui-page,
+.dashboard-uniform-page,
+.reports-uniform-page {
+  width: min(100%, 1520px);
+  margin: 0 auto;
+  padding: 24px clamp(16px, 2vw, 34px) 34px;
+  color: var(--idme-text);
+}
+
+.ui-page-header,
+.dashboard-uniform-head,
+.reports-uniform-head,
+.settings-uniform-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.ui-title,
+.dashboard-uniform-head h1,
+.reports-uniform-head h1,
+.settings-uniform-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-primary, #111111);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.ui-breadcrumb,
+.dashboard-uniform-head p,
+.reports-uniform-head p,
+.settings-uniform-head p {
+  margin: 5px 0 0;
+  color: var(--text-muted, #52525b);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ui-primary-btn,
+.ui-secondary-btn,
+.dashboard-action,
+.reports-action,
+.settings-action {
+  appearance: none;
+  border: 0;
+  border-radius: 10px;
+  min-height: 46px;
+  padding: 0 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+  font-weight: 900;
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.ui-primary-btn,
+.dashboard-action.primary,
+.reports-action.primary,
+.settings-action.primary {
+  color: white;
+  background: linear-gradient(
+    135deg,
+    var(--idme-primary),
+    var(--idme-primary-dark)
+  );
+  box-shadow: 0 12px 20px rgba(55, 99, 255, 0.26);
+}
+
+.ui-secondary-btn,
+.dashboard-action.secondary,
+.reports-action.secondary,
+.settings-action.secondary {
+  color: var(--text-primary, #17213a);
+  background: var(--surface-card, #fff);
+  border: 1px solid var(--border-color, var(--idme-border));
+}
+
+.ui-primary-btn:hover,
+.ui-secondary-btn:hover,
+.dashboard-action:hover,
+.reports-action:hover,
+.settings-action:hover {
+  transform: translateY(-1px);
+}
+
+.ui-stats-grid,
+.dashboard-card-grid,
+.reports-card-grid,
+.settings-card-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.ui-card,
+.ui-stat-card,
+.dashboard-card,
+.reports-card,
+.settings-card,
+.ui-table-card {
+  background: var(--idme-surface);
+  border: 1px solid var(--idme-border);
+  border-radius: var(--idme-radius);
+  box-shadow: var(--idme-soft-shadow);
+}
+
+.ui-stat-card,
+.dashboard-card,
+.reports-card,
+.settings-card {
+  min-height: 104px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ui-stat-icon,
+.dashboard-card-icon,
+.reports-card-icon,
+.settings-card-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f4f4f5;
+  color: var(--idme-primary);
+  font-weight: 900;
+}
+
+.ui-stat-card small,
+.dashboard-card small,
+.reports-card small,
+.settings-card small {
+  display: block;
+  color: var(--idme-muted);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.ui-stat-card strong,
+.dashboard-card strong,
+.reports-card strong,
+.settings-card strong {
+  display: block;
+  color: var(--idme-text);
+  font-size: 28px;
+  line-height: 1;
+  margin-top: 5px;
+  font-weight: 900;
+}
+
+.ui-filter-card {
+  background: var(--surface-card, #fff);
+  border: 1px solid var(--border-color, var(--idme-border));
+  border-radius: var(--idme-radius);
+  box-shadow: var(--idme-soft-shadow);
+  padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) repeat(3, minmax(140px, 220px));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ui-input,
+.ui-select,
+.ui-filter-card input,
+.ui-filter-card select {
+  width: 100%;
+  height: 44px;
+  border: 1px solid var(--border-color, #cfd9ea);
+  border-radius: 10px;
+  background: var(--surface-input, #fff);
+  color: var(--text-primary, #15213a);
+  padding: 0 14px;
+  font-size: 14px;
+  outline: none;
+}
+
+.ui-input:focus,
+.ui-select:focus,
+.ui-filter-card input:focus,
+.ui-filter-card select:focus {
+  border-color: var(--idme-primary);
+  box-shadow: 0 0 0 3px rgba(55, 99, 255, 0.12);
+}
+
+.ui-table-card {
+  overflow: hidden;
+}
+
+.ui-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.ui-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 820px;
+  font-size: 14px;
+}
+
+.ui-table th {
+  background: var(--surface-elevated, #f4f6fa);
+  color: var(--text-muted, #1c2740);
+  text-align: left;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-color, var(--idme-border));
+}
+
+.ui-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-color, var(--idme-border));
+  color: var(--text-primary, #111f3d);
+  vertical-align: middle;
+}
+
+.ui-table tbody tr:hover {
+  background: var(--surface-hover, #f8fbff);
+}
+
+.ui-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 900;
+  background: #d9f7e6;
+  color: #00833e;
+}
+
+.ui-pill.warning {
+  background: #fff0d6;
+  color: #b96a00;
+}
+.ui-pill.danger {
+  background: #ffe1e1;
+  color: #e03131;
+}
+.ui-pill.info {
+  background: #f4f4f5;
+  color: #111111;
+}
+.ui-pill.neutral {
+  background: #edf1f7;
+  color: #59667c;
+}
+
+.ui-empty {
+  text-align: center;
+  color: var(--idme-muted);
+  font-weight: 800;
+  padding: 34px 20px !important;
+}
+
+@media (max-width: 1200px) {
+  .ui-stats-grid,
+  .dashboard-card-grid,
+  .reports-card-grid,
+  .settings-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .ui-page-header,
+  .dashboard-uniform-head,
+  .reports-uniform-head,
+  .settings-uniform-head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ui-stats-grid,
+  .dashboard-card-grid,
+  .reports-card-grid,
+  .settings-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ui-filter-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .ui-page,
+  .dashboard-uniform-page,
+  .reports-uniform-page,
+  .settings-uniform-page {
+    padding: 18px 12px 26px;
+  }
+
+  .ui-stats-grid,
+  .dashboard-card-grid,
+  .reports-card-grid,
+  .settings-card-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Shared, restrained interaction language for existing app surfaces.
+   Respect reduced motion; don't animate layout dimensions or scroll position. */
+:where(.ui-card,.ui-stat-card,.dashboard-card,.reports-card,.settings-card,.ui-table-card) {
+  transition: box-shadow 220ms cubic-bezier(.2,.8,.2,1),
+              border-color 220ms ease, transform 220ms cubic-bezier(.2,.8,.2,1);
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  :where(.ui-card,.ui-stat-card,.dashboard-card,.reports-card,.settings-card):hover {
+    transform:translateY(-2px); border-color:#c4d4fa;
+    box-shadow:0 12px 28px rgba(15,32,69,.11);
+  }
+}
+:where(.ui-page,.dashboard-uniform-page,.reports-uniform-page,.settings-uniform-page,.al-page) :is(button,a,input,select,textarea):focus-visible {
+  outline:2px solid var(--idme-primary,#111111); outline-offset:2px;
+}
+:where(.ui-page,.dashboard-uniform-page,.reports-uniform-page,.settings-uniform-page,.al-page) button:not(:disabled) {
+  transition:background-color .2s ease,box-shadow .2s ease,transform .2s ease,border-color .2s ease;
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  :where(.ui-page,.dashboard-uniform-page,.reports-uniform-page,.settings-uniform-page,.al-page) button:not(:disabled):hover { filter:brightness(1.025); }
+}
+@media (prefers-reduced-motion:reduce) {
+  :where(.ui-card,.ui-stat-card,.dashboard-card,.reports-card,.settings-card,.ui-table-card) { transition:none; }
+}

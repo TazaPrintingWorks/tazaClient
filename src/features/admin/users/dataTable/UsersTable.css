@@ -1,0 +1,145 @@
+.users-table-comp__wrapper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: auto;
+  width: 100%;
+}
+
+.users-table-comp__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.users-table-comp__table thead tr {
+  border-bottom: 1.5px solid var(--border);
+}
+
+.users-table-comp__table th {
+  padding: 11px 14px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  background: var(--input-bg);
+}
+
+.users-table-comp__table th:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.users-table-comp__table th:last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.users-table-comp__row {
+  border-bottom: 1px solid var(--border);
+  transition: background var(--transition);
+}
+
+.users-table-comp__row:hover {
+  background: var(--surface-hover, #fafbff);
+}
+
+.users-table-comp__row:last-child {
+  border-bottom: none;
+}
+
+.users-table-comp__table td {
+  padding: 12px 14px;
+  vertical-align: middle;
+  color: var(--text-primary);
+}
+
+.users-table-comp__col-num {
+  width: 44px;
+  text-align: center;
+}
+
+.users-table-comp__text-muted {
+  color: var(--text-muted) !important;
+}
+
+.users-table-comp__name-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.users-table-comp__full-name {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+.users-table-comp__action-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.users-table-comp__action-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  border: 1.5px solid var(--border);
+  background: var(--white);
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.users-table-comp__action-btn--edit {
+  color: var(--brand-indigo);
+}
+
+.users-table-comp__action-btn--edit:hover {
+  background: var(--brand-light);
+  border-color: var(--brand-indigo);
+}
+
+.users-table-comp__action-btn--lock {
+  color: var(--text-muted);
+}
+
+.users-table-comp__action-btn--lock:hover {
+  background: #fefce8;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.users-table-comp__empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+
+.users-table-comp__row--deleted {
+  background: rgba(239, 68, 68, 0.08) !important;
+}
+
+.users-table-comp__row--deleted:hover {
+  background: rgba(239, 68, 68, 0.14) !important;
+}
+
+.users-table-comp__row--deleted td {
+  color: #ef4444;
+}
+
+.users-table-comp__action-btn--delete {
+  color: #dc2626;
+  border-color: #fecaca;
+  background: #fff1f2;
+}
+
+.users-table-comp__action-btn--delete:hover {
+  background: #fee2e2;
+}

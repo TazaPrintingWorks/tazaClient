@@ -1,0 +1,69 @@
+.chart-with-legend {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 8px 4px;
+}
+
+.chart-area {
+  flex-shrink: 0;
+}
+
+.pie-empty {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 10px solid var(--border);
+}
+
+.pie-tooltip {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  padding: 8px 12px;
+  font-size: 12.5px;
+  box-shadow: var(--shadow-card);
+}
+
+.pie-tooltip-title {
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.pie-tooltip-value {
+  color: var(--text-muted);
+}
+
+.legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.legend-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+.legend-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.legend-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}

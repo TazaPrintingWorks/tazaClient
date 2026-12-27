@@ -1,0 +1,41 @@
+/* Block: StatusBadge */
+.sb-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem; /* 4px 10px */
+  border-radius: 9999px;
+  font-size: 0.75rem; /* 12px */
+  font-weight: 500;
+}
+
+/* Status variants */
+.sb-status--ok {
+  background-color: #ecfdf5;
+  color: #059669;
+}
+.sb-status--low {
+  background-color: #fffbeb;
+  color: #d97706;
+}
+.sb-status--critical {
+  background-color: #fef2f2;
+  color: #dc2626;
+}
+
+/* Movement variants */
+.sb-movement--in {
+  background-color: #ecfdf5;
+  color: #059669;
+}
+.sb-movement--out {
+  background-color: #fffbeb;
+  color: #d97706;
+}
+.sb-movement--damage {
+  background-color: #fef2f2;
+  color: #dc2626;
+}
+.sb-movement--default {
+  background-color: #f8fafc;
+  color: #475569;
+}

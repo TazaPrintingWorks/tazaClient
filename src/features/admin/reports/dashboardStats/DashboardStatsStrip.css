@@ -1,0 +1,101 @@
+.dashboard-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.dashboard-stats-strip__card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dashboard-stats-strip__label {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.dashboard-stats-strip__value {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.dashboard-stats-strip__change {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.dashboard-stats-strip__change--up {
+  color: var(--success);
+}
+
+.dashboard-stats-strip__change--down {
+  color: var(--error);
+}
+
+.dashboard-stats-strip__change--flat {
+  color: var(--text-muted);
+}
+
+.dashboard-stats-strip__skeleton {
+  height: 96px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+    90deg,
+    var(--input-bg) 25%,
+    #f0f1f5 37%,
+    var(--input-bg) 63%
+  );
+  background-size: 400% 100%;
+  animation: dashboard-stats-shimmer 1.4s ease infinite;
+}
+
+@keyframes dashboard-stats-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+.dashboard-stats-strip__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 40px 24px;
+  color: var(--text-muted);
+  text-align: center;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.dashboard-stats-strip__state button {
+  margin-top: 6px;
+  border: 1px solid var(--brand-indigo);
+  background: var(--white);
+  color: var(--brand-indigo);
+  border-radius: var(--radius-sm);
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.dashboard-stats-strip__state button:hover {
+  background: var(--brand-indigo);
+  color: var(--white);
+}

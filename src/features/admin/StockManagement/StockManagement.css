@@ -1,0 +1,278 @@
+.sk-page {
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+/* ── Header ── */
+.sk-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.sk-page-title {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.sk-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.sk-breadcrumb span {
+  color: var(--brand-indigo);
+  font-weight: 500;
+}
+.sk-bc-current {
+  color: var(--text-muted) !important;
+}
+
+.sk-btn-add {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 20px;
+  background: var(--brand-indigo);
+  color: #ffffff;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(17, 17, 17, 0.16);
+  transition:
+    opacity var(--transition),
+    transform var(--transition),
+    box-shadow var(--transition);
+  white-space: nowrap;
+}
+
+.sk-btn-add:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(17, 17, 17, 0.22);
+}
+
+/* ── Stock In / Stock Out quick-action row ── */
+.sk-action-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sk-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 18px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--white);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    opacity var(--transition),
+    transform var(--transition),
+    box-shadow var(--transition);
+}
+
+.sk-btn-secondary:hover {
+  transform: translateY(-1px);
+}
+
+.sk-btn-secondary--in {
+  color: #16a34a;
+  border-color: #16a34a33;
+}
+.sk-btn-secondary--in:hover {
+  background: #ecfdf5;
+}
+
+.sk-btn-secondary--out {
+  color: #d97706;
+  border-color: #d9770633;
+}
+.sk-btn-secondary--out:hover {
+  background: #fffbeb;
+}
+
+/* ── Stats row (reuses .m-stat-card from MachineStatCard.css directly) ── */
+.sk-stats-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sk-stats-row > * {
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .sk-stats-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .sk-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+/* ── Overview tab: Low Stock Alert + Recent Movements side by side ── */
+.sk-overview-grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 16px;
+}
+
+.sk-panel {
+  background: var(--surface-card, #ffffff);
+  border: 1px solid var(--border-color, var(--border));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  position: relative;
+}
+
+.sk-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sk-panel-header h2 {
+  font-size: 15px;
+  margin: 0 0 4px;
+  color: var(--text-primary);
+}
+
+.sk-panel-header p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.sk-panel-header button {
+  background: var(--brand-light);
+  color: var(--brand-indigo);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-weight: 800;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .sk-overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Table card ── */
+.sk-table-card {
+  background: var(--surface-card, #ffffff);
+  border: 1px solid var(--border-color, var(--border));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  position: relative;
+  max-width: 100%;
+}
+
+.sk-table-card > div {
+  max-width: 100%;
+  overflow-x: auto !important;
+}
+
+/* ── Tabs (Stock Items / Stock Categories / Movement History) ── */
+.sk-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1.5px solid var(--border);
+  overflow-x: auto;
+}
+
+.sk-tabs button {
+  padding: 10px 18px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  transition:
+    color var(--transition),
+    border-color var(--transition);
+}
+
+.sk-tabs button:hover {
+  color: var(--brand-indigo);
+}
+
+.sk-tabs button.active {
+  color: var(--brand-indigo);
+  border-bottom-color: var(--brand-indigo);
+}
+
+/* ── Responsive (matches Machines.css breakpoints exactly) ── */
+@media (max-width: 900px) {
+  .sk-page {
+    padding: 0;
+  }
+  .sk-page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .sk-btn-add {
+    width: 100%;
+    justify-content: center;
+  }
+  .sk-stats-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .sk-page {
+    gap: 16px;
+  }
+  .sk-page-title {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 520px) {
+  .sk-stats-row {
+    grid-template-columns: 1fr;
+  }
+}

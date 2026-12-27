@@ -1,0 +1,255 @@
+/* ── UserFormModal — all classes scoped with ufm- prefix ── */
+
+.ufm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 27, 62, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+  animation: ufm-fadeIn 0.18s ease;
+}
+@keyframes ufm-fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ufm-container {
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  width: 100%;
+  max-width: 480px;
+  box-shadow: var(--shadow-lg);
+  animation: ufm-slideUp 0.22s ease;
+}
+@keyframes ufm-slideUp {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* ── Header ── */
+.ufm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.ufm-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.ufm-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Autofill button */
+.ufm-autofill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand-indigo);
+  background: rgba(50, 103, 248, 0.08);
+  border: 1.5px dashed var(--brand-indigo);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    opacity var(--transition);
+}
+.ufm-autofill-btn:hover {
+  background: rgba(50, 103, 248, 0.15);
+  opacity: 0.9;
+}
+
+.ufm-close {
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-muted);
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+.ufm-close:hover {
+  background: var(--error-bg);
+  color: var(--error);
+  border-color: var(--error);
+}
+
+/* ── Form ── */
+.ufm-form {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ufm-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+.ufm-row {
+  display: flex;
+  gap: 14px;
+}
+.ufm-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ufm-input,
+.ufm-select {
+  height: 40px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  padding: 0 12px;
+  font-size: 14px;
+  color: var(--text-primary);
+  outline: none;
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
+  width: 100%;
+}
+.ufm-input:focus,
+.ufm-select:focus {
+  border-color: var(--brand-indigo);
+  box-shadow: 0 0 0 3px rgba(50, 103, 248, 0.12);
+  background: var(--white);
+}
+.ufm-input--error {
+  border-color: var(--error) !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1) !important;
+}
+.ufm-error {
+  font-size: 12px;
+  color: var(--error);
+  font-weight: 500;
+}
+
+/* ── Checkbox ── */
+.ufm-checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ufm-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+}
+.ufm-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand-indigo);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* ── Footer ── */
+.ufm-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+.ufm-btn-cancel {
+  padding: 9px 20px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+.ufm-btn-cancel:hover {
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+.ufm-btn-submit {
+  padding: 9px 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--brand-indigo);
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    opacity var(--transition),
+    transform var(--transition);
+  box-shadow: 0 2px 8px rgba(50, 103, 248, 0.3);
+}
+.ufm-btn-submit:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+.ufm-btn-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ── Password toggle ── */
+.ufm-password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.ufm-password-input {
+  padding-right: 40px;
+}
+.ufm-password-toggle {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--text-muted);
+  transition: color var(--transition);
+}
+.ufm-password-toggle:hover {
+  color: var(--brand-indigo);
+}

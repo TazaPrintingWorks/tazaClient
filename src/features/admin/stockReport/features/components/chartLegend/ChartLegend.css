@@ -1,0 +1,37 @@
+.legend-container {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  /* divide-y logic implemented via border-bottom on items */
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0; /* 8px 0 */
+  font-size: 0.875rem; /* 14px */
+  border-bottom: 1px solid #f1f5f9; /* divide-slate-100 */
+}
+
+.legend-item:last-child {
+  border-bottom: none;
+}
+
+.legend-label-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem; /* 8px */
+  color: #475569; /* slate-600 */
+}
+
+.legend-dot {
+  width: 0.625rem; /* 10px */
+  height: 0.625rem; /* 10px */
+  border-radius: 9999px;
+}
+
+.legend-value {
+  font-weight: 500;
+  color: #0f172a; /* slate-900 */
+}

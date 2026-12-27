@@ -1,0 +1,190 @@
+.mp-page {
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+/* ── Header ── */
+.mp-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mp-page-title {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.mp-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.mp-breadcrumb span {
+  color: var(--brand-indigo);
+  font-weight: 500;
+}
+.mp-bc-current {
+  color: var(--text-muted) !important;
+}
+
+.mp-btn-add {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 20px;
+  background: var(--brand-indigo);
+  color: var(--white);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(17, 17, 17, 0.16);
+  transition:
+    opacity var(--transition),
+    transform var(--transition),
+    box-shadow var(--transition);
+  white-space: nowrap;
+}
+
+.mp-btn-add:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(17, 17, 17, 0.22);
+}
+
+/* ── Stats row ── */
+.mp-stats-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1100px) {
+  .mp-stats-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .mp-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+/* ── Table card ── */
+.mp-table-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Tabs (Machine Management / Machine Analytics) ── */
+.mp-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1.5px solid var(--border);
+}
+
+.mp-tabs button {
+  padding: 10px 18px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition:
+    color var(--transition),
+    border-color var(--transition);
+}
+
+.mp-tabs button:hover {
+  color: var(--brand-indigo);
+}
+
+.mp-tabs button.active {
+  color: var(--brand-indigo);
+  border-bottom-color: var(--brand-indigo);
+}
+
+.mp-analytics-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .mp-page {
+    padding: 16px;
+    gap: 16px;
+  }
+
+  .mp-page-title {
+    font-size: 20px;
+  }
+  .mp-stats-row {
+    gap: 10px;
+  }
+}
+
+/* === TEAM NOTE: mobile fit for merged Machine Management === */
+.mp-page {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.mp-table-card {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.mp-table-card > div {
+  max-width: 100%;
+  overflow-x: auto !important;
+}
+
+@media (max-width: 900px) {
+  .mp-page {
+    padding: 0;
+  }
+  .mp-page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .mp-btn-add {
+    width: 100%;
+    justify-content: center;
+  }
+  .mp-stats-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .mp-stats-row {
+    grid-template-columns: 1fr;
+  }
+}

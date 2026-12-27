@@ -1,0 +1,103 @@
+.animated-icon-btn {
+  position: relative;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+
+  padding: 0;
+
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+
+  background: var(--surface-card, #ffffff);
+  color: var(--text-primary);
+
+  cursor: pointer;
+  /* overflow: hidden; */
+
+  line-height: 1;
+
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+
+  box-shadow: var(--shadow-md);
+}
+
+/* Hover animation */
+.animated-icon-btn:hover {
+  transform: translateY(-1px) scale(1.03);
+  background: var(--brand-light);
+  border-color: var(--brand-violet);
+  color: var(--brand-indigo);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Click animation */
+.animated-icon-btn:active {
+  transform: scale(0.95);
+}
+
+/* Glow effect */
+.animated-icon-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.5) 10%,
+    transparent 70%
+  );
+
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.animated-icon-btn:hover::before {
+  opacity: 1;
+}
+
+/* Tooltip */
+.animated-icon-btn[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  background: var(--brand-dark, #111111);
+  color: #ffffff;
+  border: 1px solid rgba(124, 179, 255, 0.25);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  z-index: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.animated-icon-btn[data-tooltip][data-tooltip-pos="bottom"]::after {
+  bottom: auto;
+  top: calc(100% + 10px);
+  transform: translateX(-50%) translateY(-4px);
+}
+
+.animated-icon-btn[data-tooltip]:hover::after,
+.animated-icon-btn[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
