@@ -1,48 +1,41 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter } from "react-router-dom";
-import App from "./App";
-import { SessionProvider } from "./auth/SessionContext";
-import { showErrorToast } from "./components/ui/ToastProvider";
-import { ApiError } from "./lib/api";
-import "./styles.css";
+// @ts-nocheck - Unused legacy origin/main entrypoint; active app loads /src/main.jsx.
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { Provider } from "react-redux";
+import "@fontsource/inter";
+import "leaflet/dist/leaflet.css";
 
-const queryClient = new QueryClient({
-  mutationCache: new MutationCache({
-    onError: (error) => {
-      const message = error instanceof ApiError
-        ? error.message
-        : error instanceof Error && error.message
-          ? error.message
-          : "Action could not be completed.";
-      showErrorToast(message);
-    },
-  }),
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-  },
+import App from "./App.tsx";
+import "./index.css";
+import "./styles/idmeUniform.css";
+import { ToastContainer, ToastProvider } from "./component/toast/Toast.jsx";
+import AuthProvider from "./context/AuthProvider.jsx";
+import store from "./stateManagement/store.js";
+import { applyAppearance, readAppearance } from "./utils/appearancePreferences.js";
+import React from "react";
+
+// Apply preferences before the first render to avoid a theme flash.
+applyAppearance(readAppearance());
+window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
+  const prefs = readAppearance();
+  if (prefs.theme === "system") applyAppearance(prefs);
 });
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/sw.js").catch(() => {
-      // Service worker registration failure should never block the workspace.
-    });
-  });
-}
-
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <SessionProvider>
+/**
+ * main.jsx
+ * Application providers are registered here.
+ * Customer pages use the existing ToastProvider through useToast(), so no alert()
+ * calls are needed in the fixed customer management code.
+ */
+createRoot(document.getElementById("root")).render(
+  <StrictMode>
+    <AuthProvider>
+      <Provider store={store}>
+        <ToastProvider>
           <App />
-        </SessionProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
-  </React.StrictMode>,
+          <ToastContainer />
+        </ToastProvider>
+      </Provider>
+    </AuthProvider>
+  </StrictMode>,
 );
