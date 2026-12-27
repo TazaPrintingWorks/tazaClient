@@ -1,9 +1,8 @@
-// @ts-nocheck — Legacy origin/main TypeScript entrypoint (unused; active app loads /src/main.jsx).
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
-import App from "./App.tsx";
+import App from "./App";
 import { SessionProvider } from "./auth/SessionContext";
 import { showErrorToast } from "./components/ui/ToastProvider";
 import { ApiError } from "./lib/api";
