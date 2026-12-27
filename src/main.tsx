@@ -1,3 +1,4 @@
+// @ts-nocheck — Legacy origin/main TypeScript entrypoint (unused; active app loads /src/main.jsx).
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
