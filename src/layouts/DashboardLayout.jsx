@@ -325,7 +325,7 @@ const DashboardLayout = () => {
         <div className="sidebar-header">
           <div className="sidebar-brand-row">
             <img
-              src="/assets/taza-logo-white.png"
+              src="/taza-mark.png"
               alt="Taza Printing Works"
               className="sidebar-brand-logo"
             />

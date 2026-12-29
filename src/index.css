@@ -240,7 +240,7 @@ html::after {
   background: rgba(0, 0, 0, var(--ita-dimmer, 0));
 }
 
-/* ===== 10 SCOPED MONOCHROME & NEUTRAL WORKSPACE THEMES ===== */
+/* ===== 16 SCOPED WORKSPACE THEMES (LIGHT & DARK) ===== */
 html[data-ita-theme="warm_paper"] {
   --brand-dark: #1c1917;
   --brand-navy: #292524;
@@ -333,8 +333,77 @@ html[data-ita-theme="sandstone"] {
   --idme-primary: #1f1c18;
 }
 
+html[data-ita-theme="ivory_linen"] {
+  --brand-dark: #231f1b;
+  --brand-navy: #363029;
+  --brand-indigo: #231f1b;
+  --brand-violet: #4d453b;
+  --brand-light: #f0ebe1;
+  --surface-page: #faf7f2;
+  --surface-card: #ffffff;
+  --surface-elevated: #f5f1e8;
+  --surface-hover: #ede7db;
+  --surface-modal: #ffffff;
+  --surface-input: #faf7f2;
+  --surface-header: rgba(255, 255, 255, 0.94);
+  --border-color: #e6dfd2;
+  --border: #e6dfd2;
+  --text-primary: #231f1b;
+  --text-muted: #625a4e;
+  --link-accent: #231f1b;
+  --idme-bg: #faf7f2;
+  --idme-border: #e6dfd2;
+  --idme-primary: #231f1b;
+}
+
+html[data-ita-theme="sky_frost"] {
+  --brand-dark: #0e1a2b;
+  --brand-navy: #182a45;
+  --brand-indigo: #0e1a2b;
+  --brand-violet: #2b4263;
+  --brand-light: #e4edf7;
+  --surface-page: #f2f6fb;
+  --surface-card: #ffffff;
+  --surface-elevated: #f7faff;
+  --surface-hover: #e7eff9;
+  --surface-modal: #ffffff;
+  --surface-input: #f7faff;
+  --surface-header: rgba(255, 255, 255, 0.94);
+  --border-color: #d6e2f0;
+  --border: #d6e2f0;
+  --text-primary: #0e1a2b;
+  --text-muted: #4b5e77;
+  --link-accent: #0e1a2b;
+  --idme-bg: #f2f6fb;
+  --idme-border: #d6e2f0;
+  --idme-primary: #0e1a2b;
+}
+
+html[data-ita-theme="rose_stone"] {
+  --brand-dark: #26191c;
+  --brand-navy: #3a272b;
+  --brand-indigo: #26191c;
+  --brand-violet: #52383e;
+  --brand-light: #f1e6e8;
+  --surface-page: #f8f3f4;
+  --surface-card: #ffffff;
+  --surface-elevated: #fbf7f8;
+  --surface-hover: #f2e8ea;
+  --surface-modal: #ffffff;
+  --surface-input: #fbf7f8;
+  --surface-header: rgba(255, 255, 255, 0.94);
+  --border-color: #e6d7da;
+  --border: #e6d7da;
+  --text-primary: #26191c;
+  --text-muted: #665055;
+  --link-accent: #26191c;
+  --idme-bg: #f8f3f4;
+  --idme-border: #e6d7da;
+  --idme-primary: #26191c;
+}
+
 /* ===== SHARED DARK THEME BASE (BLACK & CHARCOAL VARIANTS) ===== */
-html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"], [data-ita-theme="obsidian"], [data-ita-theme="midnight_slate"], [data-ita-theme="forest_noir"]) {
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"], [data-ita-theme="obsidian"], [data-ita-theme="midnight_slate"], [data-ita-theme="forest_noir"], [data-ita-theme="espresso_dark"], [data-ita-theme="graphite_steel"], [data-ita-theme="indigo_dusk"]) {
   --brand-dark: #0a0a0a;
   --brand-navy: #141414;
   --brand-indigo: #262626;
@@ -392,6 +461,45 @@ html[data-ita-theme="forest_noir"] {
   --surface-header: rgba(10, 18, 14, 0.94);
   --border-color: #22352b;
   --border: #22352b;
+}
+
+html[data-ita-theme="espresso_dark"] {
+  --brand-dark: #100c09;
+  --surface-page: #14100d;
+  --surface-card: #1d1713;
+  --surface-elevated: #271f19;
+  --surface-hover: #332820;
+  --surface-modal: #1d1713;
+  --surface-input: #110d0a;
+  --surface-header: rgba(20, 16, 13, 0.94);
+  --border-color: #362b23;
+  --border: #362b23;
+}
+
+html[data-ita-theme="graphite_steel"] {
+  --brand-dark: #111317;
+  --surface-page: #16191f;
+  --surface-card: #1e222a;
+  --surface-elevated: #262b35;
+  --surface-hover: #303744;
+  --surface-modal: #1e222a;
+  --surface-input: #13161b;
+  --surface-header: rgba(22, 25, 31, 0.94);
+  --border-color: #343b48;
+  --border: #343b48;
+}
+
+html[data-ita-theme="indigo_dusk"] {
+  --brand-dark: #0c0e1a;
+  --surface-page: #111424;
+  --surface-card: #181c31;
+  --surface-elevated: #212640;
+  --surface-hover: #2b3252;
+  --surface-modal: #181c31;
+  --surface-input: #0e101e;
+  --surface-header: rgba(17, 20, 36, 0.94);
+  --border-color: #2d3454;
+  --border: #2d3454;
 }
 
 html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) :is(body, #root, .page-content, .dashboard-container) {

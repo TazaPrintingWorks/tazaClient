@@ -16,10 +16,16 @@ export const THEME_OPTIONS = [
   { value: "cool_slate", label: "Cool Slate (Light)", mode: "light" },
   { value: "sage_mist", label: "Sage Mist (Light)", mode: "light" },
   { value: "sandstone", label: "Sandstone Neutral (Light)", mode: "light" },
+  { value: "ivory_linen", label: "Ivory Linen (Light)", mode: "light" },
+  { value: "sky_frost", label: "Sky Frost (Light)", mode: "light" },
+  { value: "rose_stone", label: "Rose Stone (Light)", mode: "light" },
   { value: "dark", label: "Classic Black (Dark)", mode: "dark" },
   { value: "obsidian", label: "Obsidian Night (Dark)", mode: "dark" },
   { value: "midnight_slate", label: "Midnight Charcoal (Dark)", mode: "dark" },
   { value: "forest_noir", label: "Deep Forest (Dark)", mode: "dark" },
+  { value: "espresso_dark", label: "Espresso Roast (Dark)", mode: "dark" },
+  { value: "graphite_steel", label: "Graphite Steel (Dark)", mode: "dark" },
+  { value: "indigo_dusk", label: "Indigo Dusk (Dark)", mode: "dark" },
   { value: "system", label: "Follow Device (Auto)", mode: "system" },
 ];
 

@@ -17,7 +17,7 @@ export default function Loader({ inline = false, label = "Loading..." }) {
       <div className={`taza-loader-stack${inline ? " taza-loader-stack--inline" : ""}`}>
         <div className="taza-pulse-badge">
           <img
-            src="/assets/taza-preloader-logo.png"
+            src="/taza-mark.png"
             alt={t("Taza Printing Works")}
             className="taza-pulse-logo"
           />

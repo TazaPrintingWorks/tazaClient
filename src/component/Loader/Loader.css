@@ -26,13 +26,13 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   text-align: center;
 }
 
 .taza-pulse-badge {
-  width: auto;
-  max-width: min(250px, 76vw);
+  width: 72px;
+  height: 72px;
   padding: 0;
   background: transparent;
   border: none;
@@ -45,14 +45,14 @@
 }
 
 .taza-loader-stack--inline .taza-pulse-badge {
-  max-width: min(195px, 68vw);
+  width: 52px;
+  height: 52px;
 }
 
 .taza-pulse-logo {
   display: block;
-  width: 205px;
-  max-width: 100%;
-  height: auto;
+  width: 72px;
+  height: 72px;
   object-fit: contain;
   mix-blend-mode: multiply;
   user-select: none;
@@ -60,7 +60,8 @@
 }
 
 .taza-loader-stack--inline .taza-pulse-logo {
-  width: 155px;
+  width: 52px;
+  height: 52px;
 }
 
 .taza-loader-text {
@@ -68,11 +69,28 @@
   align-items: baseline;
   gap: 4px;
   font-family: var(--font-display, "Sora", sans-serif);
-  font-size: 13.5px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: #111111;
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .ipd-loader-overlay {
+  background: rgba(12, 12, 12, 0.76);
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .taza-pulse-logo {
+  filter: invert(1) contrast(1.12);
+  mix-blend-mode: screen;
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .taza-loader-text {
+  color: #f4f4f5;
+}
+
+html:is([data-ita-theme="dark"], [data-ita-theme-mode="dark"]) .taza-loader-dots i {
+  background: #f4f4f5;
 }
 
 .taza-loader-dots {
