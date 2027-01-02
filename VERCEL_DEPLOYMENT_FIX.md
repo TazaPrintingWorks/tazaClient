@@ -1,28 +1,36 @@
-# Taza frontend — Vercel deployment fix
+# Taza frontend — Vercel deployment & GitHub Actions CI/CD
+
+## Automated CI/CD (`.github/workflows/main.yml`)
+
+Pushing or opening a pull request against `main` in `TazaPrintingWorks/tazaClient` triggers:
+
+1. **`ci` (Lint & Build):** Runs `npm ci`, `npm run lint`, and `npm run build`.
+2. **`deploy` (Deploy to Vercel Production):** Runs on `push` to `main` (or manual `workflow_dispatch`) after `ci` passes, using the Vercel CLI (`vercel pull` → `vercel build --prod` → `vercel deploy --prebuilt --prod`).
+
+### Required GitHub Secrets (`Settings → Secrets and variables → Actions`, or Environment `env`)
+
+- `VERCEL_TOKEN`: Vercel Personal Access Token
+- `VERCEL_ORG_ID`: Vercel Team/Account ID (`prj` link `.vercel/project.json` → `orgId`)
+- `VERCEL_PROJECT_ID`: Vercel Project ID (`prj` link `.vercel/project.json` → `projectId`)
+
+### Optional GitHub Variable
+
+- `VITE_API_BASE_URL`: Used during the `ci` build check (Vercel production deployments pull `VITE_API_BASE_URL` directly from Vercel Project Environment Variables).
 
 ## Fix direct URL refreshes (for example `/login`)
 
 This client uses React Router's `BrowserRouter`. Vercel must serve `index.html` for client-side routes. The accompanying `vercel.json` provides that fallback rewrite.
 
-Place `vercel.json` in the Vercel project's **Root Directory**. In this source bundle that is the `client/` directory. If your Vercel project Root Directory is set to `client`, this file is already in the correct location after copying the client source into your repository.
-
-## Set the production API URL
+## Set the production API URL in Vercel
 
 In Vercel → Project → Settings → Environment Variables, add:
 
 - Name: `VITE_API_BASE_URL`
-- Value: `https://taza.azaelprinting.com/api`
-- Environment: Production (and Preview too if you test preview deployments)
-
-Then trigger a new Production deployment. Vite embeds `VITE_` variables at build time, so simply editing the variable without a redeploy will not update the already-built frontend.
+- Value: `https://taza.azaelprinting.com/api` (or your live cPanel API base URL)
+- Environment: Production (and Preview if testing preview deployments)
 
 ## Verify
 
-After deployment:
-
 1. Open `https://tazaprintingworks.vercel.app/`.
-2. Open `https://tazaprintingworks.vercel.app/login` directly.
-3. Refresh `/login`; it should load the React application instead of returning Vercel's `404 NOT_FOUND`.
-4. In browser Developer Tools → Network, verify API calls go to `https://taza.azaelprinting.com/api/...`, not `localhost:3000`.
-
-The rewrite fixes SPA route fallback only. It does not fix backend CORS, database connectivity, or login credentials; those must be verified separately.
+2. Open `https://tazaprintingworks.vercel.app/login` directly and refresh; it should load the React app cleanly.
+3. In browser Developer Tools → Network, verify API calls target your configured backend, not `localhost`.
